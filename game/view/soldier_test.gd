@@ -253,11 +253,11 @@ func _hit_target(t: Dictionary, from: Vector3) -> void:
 	if t["hits"] < t["need"]:
 		return
 	t["broken"] = true
-	var push := (t["pos"] - from).normalized()
+	var push: Vector3 = (t["pos"] - from).normalized()
 	for rb in t["parts"]:
 		var b: RigidBody3D = rb
 		b.freeze = false
-		var dir := (push + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.6, 1.4), rng.randf_range(-0.6, 0.6))).normalized()
+		var dir: Vector3 = (push + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.6, 1.4), rng.randf_range(-0.6, 0.6))).normalized()
 		b.apply_central_impulse(dir * rng.randf_range(60, 140) * b.mass)
 		b.apply_torque_impulse(Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 400.0)
 		debris.append({"n": b, "t": 0.0})
@@ -453,7 +453,7 @@ func _tick_fx(delta: float) -> void:
 		if not is_instance_valid(b):
 			continue
 		if d["t"] > 3.0:
-			var k := 1.0 - (d["t"] - 3.0) / 1.0
+			var k: float = 1.0 - (d["t"] - 3.0) / 1.0
 			if k <= 0.0:
 				b.queue_free()
 				continue

@@ -13,6 +13,11 @@ on:
 permissions:
   contents: write
 
+# One build per branch at a time; a newer push replaces an older run.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   GODOT_VERSION: "4.7.1"
   GODOT_RELEASE: "4.7.1-stable"
@@ -163,10 +168,12 @@ jobs:
           tag="build-${GITHUB_REF_NAME//\//-}"
           (cd build && zip -qr web.zip web)
           gh release delete "$tag" --yes --cleanup-tag || true
-          gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+          sleep 5
+          for i in 1 2 3; do gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
             --title "King of Kings build: $GITHUB_REF_NAME" \
             --notes "Debug build from commit $GITHUB_SHA. Install KingOfKings.apk on the phone." \
-            build/android/KingOfKings.apk build/video/match.mp4 build/video/rule_grid.mp4 build/video/soldier.mp4 build/rule_grid_results.txt build/web.zip
+            build/android/KingOfKings.apk build/video/match.mp4 build/video/rule_grid.mp4 build/video/soldier.mp4 build/rule_grid_results.txt build/web.zip && break; sleep $((i*10)); done
+          gh release view "$tag" > /dev/null
 
       - name: Silent alarm - fail the run if any rule test failed
         run: |

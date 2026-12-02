@@ -39,3 +39,9 @@ Rules the game applies by itself:
   (`tools/rig/paint.py`), a 17-bone skeleton, the rifle held in both hands on a rifle bone, and
   animations idle, walk, run, crouch_walk, shoot, reload. The goggles are fused to the face in the
   Tripo mesh (one closed piece), so they are painted, not separate.
+- Update (2 Dec 2026, later): the rifleman is now painted FROM THE OWNER'S FOUR TURNAROUND PNGs
+  (`tools/rig/project.py` projects front/left/back/right onto the mesh with a depth test, baked
+  into a 2048 texture with its own UV layout by `tools/rig/bake.py`). Motion for idle, walk, run
+  and crouch walk is recorded human motion from the CC0 Quaternius Universal Animation Library
+  (`tools/rig/retarget.py`; licence in `tools/rig/src/anim/License.txt`), with the arms kept on the
+  rifle. Shoot and reload are still our own keys.

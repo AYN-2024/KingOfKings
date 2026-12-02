@@ -3,7 +3,7 @@ paints it (paint.py), rigs it, puts the rifle in its hands and animates it.
 Pure Python + numpy, no Blender needed.
 
 Run: python3 tools/rig/build_rifleman.py tools/rig/src/kok-rifleman-001.glb \
-         tools/rig/src/kok-rifleman-rifle-001.glb assets/units/rifleman.glb
+         tools/rig/src/kok-rifleman-rifle-001.glb assets/units/rifleman.glb tools/rig/src/rifleman
 Motion reference: the owner's top-down soldier clip (walk, run, crouch walk, fire, reload).
 Model space: glTF, Y up, height 1, front +Z, the character's left is +X.
 """
@@ -16,6 +16,8 @@ import numpy as np
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import paint  # noqa: E402
+import bake as baker  # noqa: E402
+import project  # noqa: E402
 
 FPS = 30
 
@@ -238,6 +240,12 @@ def gait(length, swing, knee, lean, bob, crouch=0.0, n=8):
     return keys
 
 
+LIBRARY = __file__.rsplit("/", 1)[0] + "/src/anim/AnimationLibrary_Godot_Standard.glb"
+RECORDED = {  # ours: the CC0 Quaternius clip whose legs, hips, spine and head we use
+    "idle": "Idle_Loop", "walk": "Walk_Loop", "run": "Jog_Fwd_Loop", "crouch_walk": "Crouch_Fwd_Loop",
+}
+
+
 def anims():
     A = {}
     base = hold()
@@ -259,6 +267,13 @@ def anims():
                    (0.95, hold(rifle_q=tilt, left_hand=REST[IDX["rifle"]] + (0.0, -0.06, 0.02)), (0, 0, 0)),
                    (1.2, hold(rifle_q=q_euler(z=-10)), (0, 0, 0)),
                    (1.45, base, (0, 0, 0))]
+    try:
+        import retarget
+        lib = retarget.Library(LIBRARY)
+        for ours, theirs in RECORDED.items():
+            A[ours] = retarget.clip(lib, theirs, sys.modules[__name__], hold=base)
+    except FileNotFoundError:
+        pass  # scripted motion stays
     return A
 
 
@@ -357,6 +372,38 @@ class Glb:
             {"attributes": attrs, "indices": self.acc(idx, 5125, "SCALAR", 34963), "material": mat}]})
         return len(self.j["meshes"]) - 1
 
+    def texture(self, png):
+        import io
+        buf = io.BytesIO()
+        png.save(buf, "PNG")
+        data = np.frombuffer(buf.getvalue(), np.uint8)
+        while len(self.bin) % 4:
+            self.bin += b"\0"
+        self.j["bufferViews"].append({"buffer": 0, "byteOffset": len(self.bin), "byteLength": len(data)})
+        self.bin += data.tobytes()
+        self.j.setdefault("images", []).append({"bufferView": len(self.j["bufferViews"]) - 1, "mimeType": "image/png"})
+        self.j.setdefault("samplers", []).append({"magFilter": 9729, "minFilter": 9987})
+        self.j.setdefault("textures", []).append({"source": len(self.j["images"]) - 1, "sampler": len(self.j["samplers"]) - 1})
+        return len(self.j["textures"]) - 1
+
+    def textured_material(self, name, tex):
+        self.j["materials"].append({"name": name, "pbrMetallicRoughness": {
+            "baseColorTexture": {"index": tex}, "metallicFactor": 0.0, "roughnessFactor": 0.85}})
+        return len(self.j["materials"]) - 1
+
+    def textured_mesh(self, name, V, N, F, uv, mat, JI=None, W=None):
+        """Unwelded mesh (each face its own corners) with atlas UVs (pixels / TEX)."""
+        attrs = {"POSITION": self.acc(V[F].reshape(-1, 3).astype(np.float32), 5126, "VEC3", 34962, True),
+                 "NORMAL": self.acc(N[F].reshape(-1, 3).astype(np.float32), 5126, "VEC3", 34962),
+                 "TEXCOORD_0": self.acc((uv.reshape(-1, 2) / baker.TEX).astype(np.float32), 5126, "VEC2", 34962)}
+        if JI is not None:
+            attrs["JOINTS_0"] = self.acc(JI[F].reshape(-1, 4), 5123, "VEC4", 34962)
+            attrs["WEIGHTS_0"] = self.acc(W[F].reshape(-1, 4), 5126, "VEC4", 34962)
+        idx = np.arange(len(F) * 3, dtype=np.uint32)
+        self.j["meshes"].append({"name": name, "primitives": [
+            {"attributes": attrs, "indices": self.acc(idx, 5125, "SCALAR", 34963), "material": mat}]})
+        return len(self.j["meshes"]) - 1
+
     def node(self, **kw):
         self.j["nodes"].append(kw)
         return len(self.j["nodes"]) - 1
@@ -375,16 +422,19 @@ class Glb:
             f.write(struct.pack("<I4s", len(self.bin), b"BIN\0") + bytes(self.bin))
 
 
-def build(body_path, rifle_path, out):
+def build(body_path, rifle_path, out, refs=None):
+    """refs: folder holding the owner's turnaround PNGs (rifleman_body_<view>.png and
+    rifle/rifleman_rifle_<view>.png). The model is painted from them into a texture."""
     V, N, F = load(body_path)
     RV, RN, RF = load(rifle_path)
-    R = paint.regions(V, F, N)
-    RR = paint.rifle_regions(RV, RF, RN)
     JI, W = weights(V)
     g = Glb()
-    mats = {k: g.material(k, c) for k, c in paint.COLORS.items()}
-    body_mesh = g.painted_mesh("rifleman", V, N, F, JI, W, g.material("paint", (1, 1, 1)))
-    rifle_mesh = g.mesh("rifleman_rifle", RV, RN, RF, RR, mats)
+    body_views = {k: "%s/rifleman_body_%s.png" % (refs, k) for k in ("front", "back", "left", "right")}
+    uv, png = baker.bake(V, N, F, project.Projector(body_views, V, F).color_at)
+    body_mesh = g.textured_mesh("rifleman", V, N, F, uv, g.textured_material("body", g.texture(png)), JI, W)
+    rifle_views = {k: "%s/rifle/rifleman_rifle_%s.png" % (refs, k) for k in ("back", "left", "right")}
+    ruv, rpng = baker.bake(RV, RN, RF, project.Projector(rifle_views, RV, RF).color_at)
+    rifle_mesh = g.textured_mesh("rifleman_rifle", RV, RN, RF, ruv, g.textured_material("rifle", g.texture(rpng)))
     # joints: nodes 0.. in J order
     for i, (n, p, pos) in enumerate(J):
         off = REST[i] - (REST[PARENT[i]] if PARENT[i] >= 0 else 0)
@@ -420,9 +470,9 @@ def build(body_path, rifle_path, out):
         channels.append({"sampler": len(samplers) - 1, "target": {"node": IDX["hips"], "path": "translation"}})
         g.j["animations"].append({"name": name, "samplers": samplers, "channels": channels})
     g.write(out)
-    return V, F, R, JI, W, RV, RF, RR
+    return V, F, JI, W
 
 
 if __name__ == "__main__":
-    build(sys.argv[1], sys.argv[2], sys.argv[3])
+    build(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])
     print("WROTE", sys.argv[3])

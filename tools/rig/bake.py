@@ -37,7 +37,8 @@ def atlas(F):
     return uv, cx, cy, upper, S
 
 
-def bake(V, N, F):
+def bake(V, N, F, color_at=None):
+    color_at = color_at or paint.color_at
     uv, cx, cy, upper, S = atlas(F)
     img = np.zeros((TEX, TEX, 3), np.float32)
     # texel template over the whole cell (padding included, clamped)
@@ -61,7 +62,7 @@ def bake(V, N, F):
         for chunk in np.array_split(faces, max(1, len(faces) // 400)):
             P = np.einsum("kc,fcd->fkd", bm, V[F[chunk]])
             Nn = np.einsum("kc,fcd->fkd", bm, N[F[chunk]])
-            col = paint.color_at(P.reshape(-1, 3), Nn.reshape(-1, 3)).reshape(len(chunk), -1, 3)
+            col = color_at(P.reshape(-1, 3), Nn.reshape(-1, 3)).reshape(len(chunk), -1, 3)
             for i, f in enumerate(chunk):
                 img[cy[f] - PAD + ys, cx[f] - PAD + xs] = col[i]
     # pair cells: when a cell has only one triangle (odd count), B half stays black but unused

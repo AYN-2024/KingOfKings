@@ -4,6 +4,7 @@ extends RefCounted
 ## Each model faces -Z (up the screen). Returns a Node3D with optional children
 ## named "Turret" and "Rotor" that the view animates.
 
+const Art = preload("res://game/view/art.gd")
 const SIDE := [Color("3d6fd6"), Color("d4503c")]
 const DARK := [Color("29498c"), Color("8c3326")]
 const SKIN := Color("e9c9a3")
@@ -83,6 +84,9 @@ static func _barrel(ln: float, r: float, pos: Vector3) -> MeshInstance3D:
 
 
 static func build(kind: String, side: int, size: float, altitude := 0.0) -> Node3D:
+	var art := Art.load_model(kind, side, size)
+	if art:
+		return _wrap_art(kind, art, size, altitude)
 	var root := Node3D.new()
 	var col: Color = SIDE[side]
 	var dark: Color = DARK[side]
@@ -163,4 +167,29 @@ static func build(kind: String, side: int, size: float, altitude := 0.0) -> Node
 			tur.position = Vector3(0, 21, 0)
 			tur.add_child(_barrel(16, 1.4, Vector3(0, 1, -9)))
 			root.add_child(tur)
+	return root
+
+
+## The owner's model, lifted to flying height for aircraft, with code-spun blades
+## (their models come without blades so the spin reads well from above).
+static func _wrap_art(kind: String, art: Node3D, size: float, altitude: float) -> Node3D:
+	if altitude <= 0.0:
+		return art
+	var root := Node3D.new()
+	art.position.y = altitude
+	root.add_child(art)
+	var rot := Node3D.new()
+	rot.name = "Rotor"
+	rot.position = Vector3(0, altitude + size * 0.45, 0)
+	var blade := mat(Color(0.12, 0.12, 0.12, 0.6))
+	var n := 2 if kind == "helicopter" else 4
+	for i in n:
+		var b := box(Vector3(size * (1.2 if kind == "helicopter" else 0.35), 0.4, 2.0), Color(0.12, 0.12, 0.12))
+		b.material_override = blade
+		b.rotation.y = PI * i / n
+		if kind != "helicopter":
+			b.position = Vector3(cos(TAU * i / n), 0, sin(TAU * i / n)) * size * 0.35
+		rot.add_child(b)
+	root.add_child(rot)
+	root.add_child(cyl(size * 0.3, 0.2, Color(0, 0, 0, 0.22), Vector3(0, 0.3, 0)))
 	return root

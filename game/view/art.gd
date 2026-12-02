@@ -1,0 +1,251 @@
+extends RefCounted
+## The owner's art drops in here (direction: their "King of Kings unit design" sheet,
+## 2 Dec 2026: chunky textured low-poly, blue with yellow accents, dirt-and-grass ground,
+## dashed glowing selection rings, enemy in red).
+##
+## A unit kind uses assets/units/<kind>.glb when present (tank: tank_hull.glb +
+## tank_turret.glb also works). The model is fitted to the unit sheet size, so any
+## export scale is fine. Kinds without a file keep the code-made placeholder.
+## One model serves both sides: the team shader turns the blue parts red for the enemy
+## and leaves yellow and the rest alone.
+
+const TEAM_SHADER := """
+shader_type spatial;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform vec4 albedo_color : source_color = vec4(1.0);
+uniform bool has_tex = true;
+uniform bool enemy = false;
+uniform float roughness_v = 0.85;
+
+vec3 rgb2hsv(vec3 c) {
+	vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+	vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+	vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+	float d = q.x - min(q.w, q.y);
+	float e = 1.0e-10;
+	return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+}
+vec3 hsv2rgb(vec3 c) {
+	vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+	vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+	return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+void fragment() {
+	vec3 col = albedo_color.rgb;
+	if (has_tex) { col *= texture(albedo_tex, UV).rgb; }
+	if (enemy) {
+		vec3 hsv = rgb2hsv(col);
+		// blue family (hue about 0.55 to 0.75), saturated enough to be team paint
+		float blue = smoothstep(0.50, 0.56, hsv.x) * (1.0 - smoothstep(0.74, 0.80, hsv.x)) * smoothstep(0.18, 0.32, hsv.y);
+		vec3 red = hsv2rgb(vec3(0.0, hsv.y, hsv.z));
+		col = mix(col, red, blue);
+	}
+	ALBEDO = col;
+	ROUGHNESS = roughness_v;
+}
+"""
+
+static var _shader: Shader
+static var _cache: Dictionary = {}
+static var _ground: Texture2D
+
+
+static func model_path(kind: String) -> String:
+	return "res://assets/units/%s.glb" % kind
+
+
+static func has_model(kind: String) -> bool:
+	return ResourceLoader.exists(model_path(kind)) or (kind == "tank" and ResourceLoader.exists(model_path("tank_hull")))
+
+
+## Loads the owner's model for a kind, fitted so its footprint is `size` pt,
+## sitting on the ground, facing -Z. Returns null when there is no file.
+static func load_model(kind: String, side: int, size: float) -> Node3D:
+	var root := Node3D.new()
+	if kind == "tank" and ResourceLoader.exists(model_path("tank_hull")):
+		var hull := _inst("tank_hull")
+		root.add_child(hull)
+		if ResourceLoader.exists(model_path("tank_turret")):
+			var tur := Node3D.new()
+			tur.name = "Turret"
+			tur.add_child(_inst("tank_turret"))
+			root.add_child(tur)
+	elif ResourceLoader.exists(model_path(kind)):
+		root.add_child(_inst(kind))
+	else:
+		return null
+	_fit(root, size)
+	_team(root, side)
+	return root
+
+
+static func _inst(name: String) -> Node3D:
+	if not _cache.has(name):
+		_cache[name] = load(model_path(name))
+	return (_cache[name] as PackedScene).instantiate()
+
+
+static func _fit(root: Node3D, size: float) -> void:
+	var box := AABB()
+	var first := true
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var t := Transform3D()
+		var n: Node = m
+		while n != root and n is Node3D:
+			t = (n as Node3D).transform * t
+			n = n.get_parent()
+		var b: AABB = t * m.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	if first:
+		return
+	var foot := maxf(box.size.x, box.size.z)
+	var k := size / maxf(foot, 0.0001)
+	for c in root.get_children():
+		var c3 := c as Node3D
+		c3.scale *= k
+		c3.position = (c3.position - Vector3(box.get_center().x, box.position.y, box.get_center().z)) * k
+
+
+## Every surface gets the team shader with its own texture and colour.
+static func _team(root: Node3D, side: int) -> void:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = TEAM_SHADER
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		for i in m.mesh.get_surface_count():
+			var src := m.get_active_material(i)
+			var sm := ShaderMaterial.new()
+			sm.shader = _shader
+			sm.set_shader_parameter("enemy", side == 1)
+			if src is BaseMaterial3D:
+				var bm := src as BaseMaterial3D
+				sm.set_shader_parameter("albedo_color", bm.albedo_color)
+				sm.set_shader_parameter("has_tex", bm.albedo_texture != null)
+				if bm.albedo_texture:
+					sm.set_shader_parameter("albedo_tex", bm.albedo_texture)
+				sm.set_shader_parameter("roughness_v", bm.roughness)
+			m.set_surface_override_material(i, sm)
+
+
+# ---------- selection ring: dashed and glowing, like the sheet ----------
+
+static func dashed_ring(r: float, col := Color("4fb4ff")) -> Node3D:
+	var root := Node3D.new()
+	var dashes := 12
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.emission_enabled = true
+	mat.emission = col
+	var arc := TAU * r / dashes * 0.62
+	for i in dashes:
+		var d := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3(arc, 0.3, maxf(1.4, r * 0.12))
+		d.mesh = b
+		d.material_override = mat
+		var a := TAU * i / dashes
+		d.position = Vector3(cos(a) * r, 0.4, sin(a) * r)
+		d.rotation.y = -a + PI / 2.0
+		root.add_child(d)
+	var glow := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = r
+	disc.bottom_radius = r
+	disc.height = 0.1
+	disc.radial_segments = 32
+	glow.mesh = disc
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(col, 0.12)
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.material_override = gm
+	glow.position.y = 0.2
+	root.add_child(glow)
+	return root
+
+
+# ---------- ground: dirt and grass, painted by noise ----------
+
+static func ground_texture() -> Texture2D:
+	if _ground:
+		return _ground
+	var size := 256
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var big := FastNoiseLite.new()
+	big.seed = 3
+	big.frequency = 0.008
+	big.fractal_octaves = 4
+	var fine := FastNoiseLite.new()
+	fine.seed = 9
+	fine.frequency = 0.09
+	var dirt := Color("8a6a45")
+	var dirt2 := Color("6f5436")
+	var grass := Color("6f9a3e")
+	var grass2 := Color("4f7a2e")
+	for y in size:
+		for x in size:
+			var g := big.get_noise_2d(x, y) * 0.5 + 0.5
+			var f := fine.get_noise_2d(x, y) * 0.5 + 0.5
+			var d := dirt.lerp(dirt2, f)
+			var gr := grass.lerp(grass2, f)
+			var t := smoothstep(0.5, 0.62, g)
+			img.set_pixel(x, y, d.lerp(gr, t))
+	img.generate_mipmaps()
+	_ground = ImageTexture.create_from_image(img)
+	return _ground
+
+
+## A ground plane plus rocks and grass tufts, for a field of w x h pt.
+static func ground(w: float, h: float, seed_value := 4) -> Node3D:
+	var root := Node3D.new()
+	var g := MeshInstance3D.new()
+	var p := PlaneMesh.new()
+	p.size = Vector2(w, h)
+	g.mesh = p
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ground_texture()
+	m.uv1_scale = Vector3(w / 200.0, h / 200.0, 1)
+	m.roughness = 1.0
+	g.material_override = m
+	root.add_child(g)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var rock := StandardMaterial3D.new()
+	rock.albedo_color = Color("8d8a80")
+	rock.roughness = 0.95
+	var tuft := StandardMaterial3D.new()
+	tuft.albedo_color = Color("5f8f34")
+	for i in int(w * h / 9000.0):
+		var at := Vector3(rng.randf_range(-w / 2, w / 2), 0, rng.randf_range(-h / 2, h / 2))
+		if rng.randf() < 0.35:
+			var r := MeshInstance3D.new()
+			var s := SphereMesh.new()
+			s.radius = rng.randf_range(2.5, 6.0)
+			s.height = s.radius * 1.2
+			s.radial_segments = 6
+			s.rings = 3
+			r.mesh = s
+			r.material_override = rock
+			r.position = at
+			r.rotation.y = rng.randf() * TAU
+			root.add_child(r)
+		else:
+			for k in 3:
+				var b := MeshInstance3D.new()
+				var c := CylinderMesh.new()
+				c.top_radius = 0.0
+				c.bottom_radius = 0.9
+				c.height = rng.randf_range(3.0, 5.5)
+				c.radial_segments = 4
+				b.mesh = c
+				b.material_override = tuft
+				b.position = at + Vector3(rng.randf_range(-2, 2), c.height / 2.0, rng.randf_range(-2, 2))
+				b.rotation = Vector3(rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3))
+				root.add_child(b)
+	return root

@@ -7,6 +7,7 @@ extends Node3D
 ## else the script-made stand-in assets/units/soldier_standin.glb.
 
 const Models = preload("res://game/view/models.gd")
+const Art = preload("res://game/view/art.gd")
 const GROUND := Color("a7c47e")
 const SOLDIER_PT := 11.0  # unit sheet, decided
 const GRAVITY := 180.0  # pt/s^2 (about 18 pt per metre)
@@ -68,12 +69,7 @@ func _build_world() -> void:
 	sun.directional_shadow_max_distance = 1500.0
 	sun.shadow_bias = 0.2
 	add_child(sun)
-	var g := MeshInstance3D.new()
-	var p := PlaneMesh.new()
-	p.size = Vector2(900, 1800)
-	g.mesh = p
-	g.material_override = Models.mat(GROUND)
-	add_child(g)
+	add_child(Art.ground(900, 1800))
 	var floor_body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	shape.shape = WorldBoundaryShape3D.new()
@@ -111,7 +107,7 @@ func _build_hud() -> void:
 # ---------- soldier ----------
 
 func _build_soldier() -> void:
-	var path := "res://assets/units/soldier.glb"
+	var path := "res://assets/units/rifleman.glb"
 	model_name = "your Tripo3D soldier"
 	if not ResourceLoader.exists(path):
 		path = "res://assets/units/soldier_standin.glb"

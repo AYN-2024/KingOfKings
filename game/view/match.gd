@@ -5,6 +5,7 @@ extends Node3D
 const World = preload("res://game/rules/world.gd")
 const Bot = preload("res://game/rules/bot.gd")
 const Models = preload("res://game/view/models.gd")
+const Art = preload("res://game/view/art.gd")
 const CardView = preload("res://game/view/card_view.gd")
 
 const GROUND := Color("a7c47e")
@@ -79,12 +80,7 @@ func _build_scene() -> void:
 	sun.directional_shadow_max_distance = 2500.0
 	sun.shadow_bias = 0.5
 	add_child(sun)
-	var g := MeshInstance3D.new()
-	var p := PlaneMesh.new()
-	p.size = Vector2(World.HALF_W * 2 + 20, World.HALF_H * 2 + 20)
-	g.mesh = p
-	g.material_override = Models.mat(GROUND)
-	add_child(g)
+	add_child(Art.ground(World.HALF_W * 2 + 60, World.HALF_H * 2 + 400))
 	# a faint centre line so each half reads
 	add_child(Models.box(Vector3(World.HALF_W * 2, 0.2, 1.5), GROUND.darkened(0.12), Vector3(0, 0.1, 0)))
 	var rad := world.sheet.mine_num("radius_pt")
@@ -332,9 +328,9 @@ func _update_selection_rings() -> void:
 		var t = world.get_troop(id)
 		if t == null or not t.alive:
 			continue
-		var r: MeshInstance3D = sel_rings.get(id)
+		var r: Node3D = sel_rings.get(id)
 		if r == null:
-			r = Models.ring(world.sheet.radius(t.kind) + 4.0, 1.6, Color(1, 1, 1))
+			r = Art.dashed_ring(world.sheet.radius(t.kind) + 4.0)
 			add_child(r)
 			sel_rings[id] = r
 		r.position = Vector3(t.pos.x, 0.8, t.pos.y)

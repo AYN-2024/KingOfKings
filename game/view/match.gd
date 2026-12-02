@@ -35,6 +35,8 @@ var next_label: Label
 var x_button: Button
 var rect: ColorRect
 var over_panel: Control
+var over_label: Label
+var again_btn: Button
 var touch_start := Vector2.ZERO
 var touching := false
 var dragging := false
@@ -198,14 +200,32 @@ func _build_hud() -> void:
 	rect.visible = false
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(rect)
-	over_panel = Label.new()
-	over_panel.set_anchors_preset(Control.PRESET_CENTER)
-	(over_panel as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	over_panel.add_theme_font_size_override("font_size", 26)
-	over_panel.add_theme_color_override("font_outline_color", Color.BLACK)
-	over_panel.add_theme_constant_override("outline_size", 8)
+	# end screen: centred text and a real button, live only after a short pause
+	over_panel = ColorRect.new()
+	(over_panel as ColorRect).color = Color(0, 0, 0, 0.45)
+	over_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	over_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	over_panel.visible = false
 	root.add_child(over_panel)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 18)
+	over_panel.add_child(box)
+	over_label = Label.new()
+	over_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	over_label.add_theme_font_size_override("font_size", 30)
+	over_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	over_label.add_theme_constant_override("outline_size", 8)
+	box.add_child(over_label)
+	again_btn = Button.new()
+	again_btn.text = "Play again"
+	again_btn.add_theme_font_size_override("font_size", 18)
+	again_btn.custom_minimum_size = Vector2(170, 52)
+	again_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	again_btn.disabled = true
+	again_btn.pressed.connect(func(): get_tree().reload_current_scene())
+	box.add_child(again_btn)
 
 
 # ---------- loop ----------
@@ -358,7 +378,8 @@ func _update_hud() -> void:
 	next_label.text = "next\n" + (world.sheet.stat(sd.queue[0])["card"] if not sd.queue.is_empty() else "-")
 	if world.over and not over_panel.visible:
 		over_panel.visible = true
-		(over_panel as Label).text = ("You won" if world.winner == 0 else "You lost") + "\ntap to play again"
+		over_label.text = "You won" if world.winner == 0 else "You lost"
+		get_tree().create_timer(1.2).timeout.connect(func(): again_btn.disabled = false)
 
 
 # ---------- effects ----------
@@ -385,11 +406,18 @@ func _on_event(e: Dictionary) -> void:
 				_flash(at, r, 0.3, Color("ff9d3b") if r < 10.0 else Color("ffd36b"))
 		"fight_started":
 			# R4: a light ring closes in from off-screen, then the lock-on marker stays.
+			# Subtle: a thin ring with its own mesh so only the radius shrinks, never the line.
 			var p := Vector3(e["at"].x, 1.0, e["at"].y)
-			var r := Models.ring(1.0, 0.08, Color(1, 1, 1, 0.8))
+			var r := MeshInstance3D.new()
+			var tor := TorusMesh.new()
+			tor.rings = 48
+			tor.ring_segments = 3
+			r.mesh = tor
+			r.material_override = Models.mat(Color(1, 1, 1, 0.45), true)
+			r.scale = Vector3(1, 0.06, 1)
 			r.position = p
 			add_child(r)
-			fx.append({"n": r, "kind": "lockon", "life": 0.0, "max": 1.8})
+			fx.append({"n": r, "kind": "lockon", "life": 0.0, "max": 1.6, "mesh": tor})
 
 
 func _flash(at: Vector3, r: float, life: float, col := Color("fff6c8")) -> void:
@@ -430,10 +458,12 @@ func _tick_fx(delta: float) -> void:
 					n.scale = Vector3.ONE * (0.6 + f * 0.8)
 			"lockon":
 				var close: float = 0.55 / e["max"]
-				var s: float = 14.0
+				var rad: float = 12.0
 				if f < close:
-					s = 260.0 * (1.0 - f / close) + 14.0
-				n.scale = Vector3(s, 0.06, s)
+					rad = 240.0 * (1.0 - f / close) + 12.0
+				var tor: TorusMesh = e["mesh"]
+				tor.outer_radius = rad
+				tor.inner_radius = rad - 1.2
 		keep.append(e)
 	fx = keep
 
@@ -442,9 +472,7 @@ func _tick_fx(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if world.over:
-		if event is InputEventScreenTouch and event.pressed:
-			get_tree().reload_current_scene()
-		return
+		return  # only the Play again button restarts
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if event.position.y > get_viewport().get_visible_rect().size.y - HUD_PX:

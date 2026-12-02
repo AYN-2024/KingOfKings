@@ -10,7 +10,8 @@ var side := 1
 var rng := RandomNumberGenerator.new()
 var next_card := 2.0
 var next_orders := 4.0
-var attack_at := 8
+var attack_at := 12
+var second_mine_after := 90.0  # seconds; leaves the player room to take one (comeback)
 
 
 func _init(w: World, s: int, seed_value := 11) -> void:
@@ -21,7 +22,7 @@ func _init(w: World, s: int, seed_value := 11) -> void:
 
 func think() -> void:
 	if world.clock >= next_card:
-		next_card = world.clock + rng.randf_range(1.0, 2.2)
+		next_card = world.clock + rng.randf_range(2.5, 4.5)
 		_play_card()
 	if world.clock >= next_orders:
 		next_orders = world.clock + 3.0
@@ -63,7 +64,10 @@ func _give_orders() -> void:
 		if target != null:
 			world.order_attack(idle.map(func(t): return t.id), target.id)
 		return
-	# otherwise hold or take the mines
+	# otherwise hold or take the mines: one at first, the second only later
+	var held := world.mines.filter(func(m): return m["owner"] == side).size()
+	if held >= 1 and world.clock < second_mine_after:
+		return
 	for m in world.mines:
 		if m["owner"] != side:
 			world.order_move(idle.map(func(t): return t.id), m["pos"] + Vector2(rng.randf_range(-20, 20), rng.randf_range(-20, 20)))

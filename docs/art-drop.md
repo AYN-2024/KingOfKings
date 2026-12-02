@@ -23,3 +23,13 @@ Rules the game applies by itself:
 - Forward is -Z in Godot (Blender: +Y). If a model faces the wrong way, say so and it gets a fixed turn.
 - Paint the player's colour in blue, and use blue only for team paint (yellow lights, no blue glass, no red on units). The enemy gets the same model with the blue turned red by a shader; a mine nobody holds shows grey.
 - A kind with no file keeps the code-made placeholder.
+
+## First drop (2 Dec 2026)
+
+- `kok-rifleman-001.glb` -> `assets/units/rifleman.glb`, `kok-rifleman-rifle-001.glb` -> `assets/units/rifleman_rifle.glb`.
+- Both are Tripo exports with shape only: no texture, no colours, no UVs, no rig, no animations
+  (about 4.6k and 4.2k triangles, front at +Z). The game turns them to face forward,
+  paints the body team blue and the rifle dark, and holds the rifle at the chest.
+  Walking is code motion (bob, sway, lean, kick on fire) until a rigged export arrives.
+- Wanted next from Tripo: the same model exported WITH its texture, and rigged with
+  idle / walk / run / shoot if the plan allows.

@@ -45,6 +45,11 @@ void fragment() {
 }
 """
 
+const FRONT_IS_PLUS_Z := true
+const HOLD_LENGTH := 0.62  # weapon length / body height, for a model without rig
+## Untextured exports get flat paint by part (team blue swaps to red for the enemy).
+const PAINT := {"team": Color("3d6fd6"), "metal": Color("34373a")}
+
 static var _shader: Shader
 static var _cache: Dictionary = {}
 static var _ground: Texture2D
@@ -80,18 +85,28 @@ static func has_model(kind: String) -> bool:
 ## Returns null when there is no file.
 static func load_model(kind: String, team: int, size: float) -> Node3D:
 	var root := Node3D.new()
+	# root > Fit (scaled to the unit sheet) > Bob (free for code motion) > parts
+	var fit := Node3D.new()
+	fit.name = "Fit"
+	root.add_child(fit)
+	var bob := Node3D.new()
+	bob.name = "Bob"
+	fit.add_child(bob)
 	if PIECES.has(kind) and _has(PIECES[kind][0]):
-		root.add_child(_inst(PIECES[kind][0]))
+		bob.add_child(_inst(PIECES[kind][0]))
 		if _has(PIECES[kind][1]):
 			var tur := Node3D.new()
 			tur.name = "Turret"
 			tur.add_child(_inst(PIECES[kind][1]))
-			root.add_child(tur)
+			bob.add_child(tur)
 	elif _has(kind):
 		var body := _inst(kind)
-		root.add_child(body)
+		body.set_meta("paint", "team")
+		bob.add_child(body)
 		if WEAPONS.has(kind) and _has(WEAPONS[kind]):
-			_arm(body, _inst(WEAPONS[kind]))
+			var weapon := _inst(WEAPONS[kind])
+			weapon.set_meta("paint", "metal")
+			_arm(body, weapon)
 	else:
 		return null
 	_fit(root, size)
@@ -100,33 +115,66 @@ static func load_model(kind: String, team: int, size: float) -> Node3D:
 
 
 ## Puts a weapon in the right hand bone (any bone whose name says hand and right).
+## A model with no skeleton (a Tripo export without rig) holds it at the chest instead,
+## pointing forward and sized to the body: a stand-in until the rigged export comes.
 static func _arm(body: Node3D, weapon: Node3D) -> void:
+	weapon.name = "Weapon"
 	var skel: Skeleton3D = null
 	for n in body.find_children("*", "Skeleton3D", true, false):
 		skel = n
 		break
-	if skel == null:
-		body.add_child(weapon)
-		return
-	var bone := -1
-	for i in skel.get_bone_count():
-		var b := skel.get_bone_name(i).to_lower()
-		if b.contains("hand") and (b.contains("right") or b.ends_with("r") or b.contains("_r") or b.contains(".r")):
-			bone = i
-			break
-	if bone < 0:
-		body.add_child(weapon)
-		return
-	var att := BoneAttachment3D.new()
-	att.bone_name = skel.get_bone_name(bone)
-	skel.add_child(att)
-	att.add_child(weapon)
+	if skel:
+		for i in skel.get_bone_count():
+			var bn := skel.get_bone_name(i).to_lower()
+			if bn.contains("hand") and (bn.contains("right") or bn.ends_with("r") or bn.contains("_r") or bn.contains(".r")):
+				var att := BoneAttachment3D.new()
+				att.bone_name = skel.get_bone_name(i)
+				skel.add_child(att)
+				att.add_child(weapon)
+				return
+	# no rig: place it in the Bob frame (facing -Z, right is +X)
+	var bob := body.get_parent() as Node3D
+	var bb: AABB = body.transform * _box(body, body)
+	var wb: AABB = weapon.transform * _box(weapon, weapon)
+	var h := bb.size.y
+	var k := HOLD_LENGTH * h / maxf(maxf(wb.size.z, wb.size.x), 0.0001)
+	weapon.scale *= k
+	var c := wb.get_center() * k
+	var at := Vector3(bb.get_center().x + h * 0.10, bb.position.y + h * 0.47, bb.get_center().z - h * 0.16)
+	weapon.position = at - c
+	bob.add_child(weapon)
+	var muzzle := Marker3D.new()
+	muzzle.name = "Muzzle"
+	muzzle.position = at + Vector3(0, 0, -wb.size.z * k * 0.5)
+	bob.add_child(muzzle)
 
 
+static func _box(n: Node3D, top: Node3D) -> AABB:
+	var box := AABB()
+	var first := true
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var t := Transform3D()
+		var x: Node = m
+		while x != top and x is Node3D:
+			t = (x as Node3D).transform * t
+			x = x.get_parent()
+		var b: AABB = t * m.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	return box
+
+
+## Tripo (and glTF in general) puts the front at +Z; the game faces -Z.
 static func _inst(name: String) -> Node3D:
 	if not _cache.has(name):
 		_cache[name] = load(model_path(name))
-	return (_cache[name] as PackedScene).instantiate()
+	var holder := Node3D.new()
+	holder.name = name
+	holder.add_child((_cache[name] as PackedScene).instantiate())
+	if FRONT_IS_PLUS_Z:
+		holder.rotation.y = PI
+	return holder
 
 
 static func _fit(root: Node3D, size: float) -> void:
@@ -175,7 +223,13 @@ static func _team(root: Node3D, side: int) -> void:
 			var sm := ShaderMaterial.new()
 			sm.shader = _shader
 			sm.set_shader_parameter("team", side)
-			if src is BaseMaterial3D:
+			var paint := _paint_of(m)
+			var bare := src == null or (src is BaseMaterial3D and (src as BaseMaterial3D).albedo_texture == null and (src as BaseMaterial3D).albedo_color.v > 0.97 and (src as BaseMaterial3D).albedo_color.s < 0.03)
+			if bare and paint != "":
+				sm.set_shader_parameter("albedo_color", PAINT[paint])
+				sm.set_shader_parameter("has_tex", false)
+				sm.set_shader_parameter("roughness_v", 0.8)
+			elif src is BaseMaterial3D:
 				var bm := src as BaseMaterial3D
 				sm.set_shader_parameter("albedo_color", bm.albedo_color)
 				sm.set_shader_parameter("has_tex", bm.albedo_texture != null)
@@ -183,6 +237,14 @@ static func _team(root: Node3D, side: int) -> void:
 					sm.set_shader_parameter("albedo_tex", bm.albedo_texture)
 				sm.set_shader_parameter("roughness_v", bm.roughness)
 			m.set_surface_override_material(i, sm)
+
+
+static func _paint_of(n: Node) -> String:
+	while n:
+		if n.has_meta("paint"):
+			return str(n.get_meta("paint"))
+		n = n.get_parent()
+	return ""
 
 
 # ---------- selection ring: dashed and glowing, like the sheet ----------

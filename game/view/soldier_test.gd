@@ -3,7 +3,7 @@ extends Node3D
 ## One rigged soldier with blended animations (idle, walk, run, crouch walk, shoot, reload),
 ## muzzle flash, tracers, ejected casings, and a fence and a crate that break into pieces.
 ## Seen at real size (11 pt), at the 2.5x zoom limit, and close up. Tap to change the view.
-## Uses assets/units/soldier.glb (the owner's Tripo3D soldier) when present,
+## Uses the owner's Tripo3D rifleman (assets/units/rifleman.glb + rifleman_rifle.glb) when present,
 ## else the script-made stand-in assets/units/soldier_standin.glb.
 
 const Models = preload("res://game/view/models.gd")
@@ -35,6 +35,9 @@ var crouch := 0.0
 var target_crouch := 0.0
 var aim_at := Vector3.ZERO
 var rng := RandomNumberGenerator.new()
+var bob: Node3D  # code motion target when the model has no rig
+var muzzle: Node3D
+var step_ph := 0.0
 
 
 func _ready() -> void:
@@ -107,26 +110,54 @@ func _build_hud() -> void:
 # ---------- soldier ----------
 
 func _build_soldier() -> void:
-	var path := "res://assets/units/rifleman.glb"
-	model_name = "your Tripo3D soldier"
-	if not ResourceLoader.exists(path):
-		path = "res://assets/units/soldier_standin.glb"
-		model_name = "stand-in soldier (script-made)"
+	soldier = Node3D.new()
+	add_child(soldier)
+	soldier.position = Vector3(0, 0, 120)
+	if Art.has_model("rifleman"):
+		# the owner's Tripo3D soldier, through the same path the match uses
+		var art := Art.load_model("rifleman", 0, SOLDIER_PT)
+		soldier.add_child(art)
+		bob = art.get_node_or_null("Fit/Bob")
+		muzzle = art.find_child("Muzzle", true, false)
+		model_name = "your Tripo3D rifleman"
+		var player0: AnimationPlayer = art.find_child("AnimationPlayer", true, false)
+		if player0 and player0.get_animation_list().size() > 0:
+			_build_tree(player0, art)
+			bob = null
+		else:
+			model_name += " (no rig yet: code motion)"
+		return
+	var path := "res://assets/units/soldier_standin.glb"
+	model_name = "stand-in soldier (script-made)"
 	var packed: PackedScene = load(path)
 	var model: Node3D = packed.instantiate()
-	soldier = Node3D.new()
 	soldier.add_child(model)
-	add_child(soldier)
 	# scale the model so its footprint is the unit sheet size
 	var aabb := _aabb(model)
 	var w := maxf(aabb.size.x, aabb.size.z)
 	var sc := SOLDIER_PT / maxf(w, 0.001)
 	model.scale = Vector3.ONE * sc
 	model.position.y = -aabb.position.y * sc
-	soldier.position = Vector3(0, 0, 120)
 	var player: AnimationPlayer = model.find_child("AnimationPlayer", true, false)
 	if player:
 		_build_tree(player, model)
+
+
+## Code motion for a model without rig (same as the match): step bob, sway, lean,
+## crouch squash, kick back on each shot.
+func _code_motion(delta: float) -> void:
+	if bob == null:
+		return
+	var walking := speed > 2.0
+	if walking:
+		step_ph += speed * delta * 0.55
+	var amp := 1.0 if walking else 0.0
+	var k := minf(1.0, delta * 10.0)
+	bob.position.y = lerpf(bob.position.y, absf(sin(step_ph)) * 0.05 * amp * (1.6 if speed > 30.0 else 1.0), k)
+	bob.rotation.z = lerpf(bob.rotation.z, sin(step_ph) * 0.07 * amp, k)
+	bob.rotation.x = lerpf(bob.rotation.x, -(0.1 if speed <= 30.0 else 0.2) * amp - 0.12 * crouch, k)
+	bob.scale.y = lerpf(bob.scale.y, 1.0 - 0.18 * crouch, k)
+	bob.position.z = lerpf(bob.position.z, 0.0, minf(1.0, delta * 14.0))
 
 
 func _aabb(n: Node) -> AABB:
@@ -300,6 +331,7 @@ func _process(delta: float) -> void:
 		gait = clampf(speed / 24.0, 0.0, 1.0) if speed <= 24.0 else 1.0 + clampf((speed - 24.0) / 16.0, 0.0, 1.0)
 	_param("stand/blend_position", gait)
 	_param("posture/blend_amount", crouch)
+	_code_motion(delta)
 	_tick_fx(delta)
 	label.text = "Soldier look test · %s\nview: %s · speed %d pt/s · tap to change view" % [model_name, VIEWS[view_i][0], int(speed)]
 
@@ -362,6 +394,8 @@ func _next_step() -> void:
 
 
 func _muzzle() -> Vector3:
+	if muzzle:
+		return muzzle.global_position
 	# rifle muzzle in the stand-in's space (Blender (0.12, 0.72, 1.2) -> Godot (0.12, 1.2, -0.72))
 	var model: Node3D = soldier.get_child(0)
 	return model.global_transform * Vector3(0.12, 1.2, -0.72)
@@ -369,6 +403,8 @@ func _muzzle() -> Vector3:
 
 func _shoot(t: Dictionary) -> void:
 	_fire_oneshot("fire")
+	if bob:
+		bob.position.z = 0.06
 	var a := _muzzle()
 	var b: Vector3 = t["pos"] + Vector3(rng.randf_range(-6, 6), rng.randf_range(2, 7), rng.randf_range(-1, 1))
 	_flash(a, 2.2, 0.05, Color("fff6c8"))

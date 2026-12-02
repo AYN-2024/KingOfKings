@@ -260,9 +260,13 @@ func sync(delta: float) -> void:
 		var n: Node3D = nodes.get(t.id)
 		if n == null:
 			n = _make_node(t)
-		n.position = Vector3(t.pos.x, 0, t.pos.y)
+		var np := Vector3(t.pos.x, 0, t.pos.y)
+		var moved := np.distance_to(n.position)
+		n.position = np
 		n.visible = t.air != "away"  # E5: reloading off screen
 		n.rotation.y = lerp_angle(n.rotation.y, -t.facing, minf(1.0, delta * 12.0))
+		if world.sheet.has_trait(t.kind, "foot"):
+			_step_motion(n, moved, delta)
 		var rot := n.find_child("Rotor", true, false)
 		if rot:
 			(rot as Node3D).rotate_y(delta * 30.0)
@@ -280,6 +284,34 @@ func sync(delta: float) -> void:
 	_update_mines()
 	_update_hud()
 	_tick_fx(delta)
+
+
+## Code motion for a model that came without a rig: a step bob, a sway and a forward
+## lean while walking, a kick back when it fires. In model units (body height about 1).
+## Replaced by the model's own walk once a rigged export arrives.
+func _step_motion(n: Node3D, moved: float, delta: float) -> void:
+	var bob := n.get_node_or_null("Fit/Bob") as Node3D
+	if bob == null:
+		return
+	var walking := moved / maxf(delta, 0.0001) > 2.0
+	var ph: float = n.get_meta("ph", 0.0)
+	if walking:
+		ph += moved * 0.55  # about one stride per 6 pt
+	n.set_meta("ph", ph)
+	var k := minf(1.0, delta * 10.0)
+	var amp := 1.0 if walking else 0.0
+	bob.position.y = lerpf(bob.position.y, absf(sin(ph)) * 0.05 * amp, k)
+	bob.rotation.z = lerpf(bob.rotation.z, sin(ph) * 0.07 * amp, k)
+	bob.rotation.x = lerpf(bob.rotation.x, -0.1 * amp, k)
+	bob.position.z = lerpf(bob.position.z, 0.0, minf(1.0, delta * 14.0))
+
+
+func _kick(id: int) -> void:
+	var n: Node3D = nodes.get(id)
+	if n:
+		var bob := n.get_node_or_null("Fit/Bob") as Node3D
+		if bob:
+			bob.position.z = 0.06
 
 
 func _make_node(t) -> Node3D:
@@ -391,6 +423,7 @@ func _update_hud() -> void:
 func _on_event(e: Dictionary) -> void:
 	match e["type"]:
 		"shot_fired":
+			_kick(e["from"])
 			var t = world.get_troop(e["from"])
 			var a := Vector3(e["a"].x, (_height(t) if t else 0.0) + 7.0, e["a"].y)
 			var o = world.get_troop(e["to"])

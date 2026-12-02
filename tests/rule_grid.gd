@@ -45,6 +45,7 @@ func _ready() -> void:
 		_add("R9 tracked vehicle crushes soldier", kind, _setup_crush, _check_crush, 10.0)
 		_add("R10 dies and vanishes", kind, _setup_die, _check_die, 2.0)
 		_add("R12 card gives one unit, then vanishes", kind, _setup_card, _check_card, 40.0)
+		_add("E5 aircraft strike and return", kind, _setup_strike, _check_strike, 40.0)
 	_add("R11 a way back: no mine pays more", "both sides", _setup_way_back, _check_way_back, 1.0)
 	_add("R4 first contact signal", "any", _setup_contact, _check_contact, 6.0)
 	_next()
@@ -124,7 +125,8 @@ func _finish() -> void:
 	done_t = 0.0
 	var passed := results.filter(func(r): return r[2] == "PASS").size()
 	var na := results.filter(func(r): return r[2].begins_with("n/a")).size()
-	var lines: Array = ["Rule grid: %d pass, %d fail, %d not this kind's rule" % [passed, _failed(), na]]
+	var skipped := results.filter(func(r): return r[2].begins_with("skipped")).size()
+	var lines: Array = ["Rule grid: %d pass, %d fail, %d not this kind's rule, %d skipped by your exceptions" % [passed, _failed(), na, skipped]]
 	for r in results:
 		if r[2].begins_with("FAIL"):
 			lines.append("FAIL %s · %s · %s" % [r[0], r[1], r[2].substr(6)])
@@ -134,7 +136,7 @@ func _finish() -> void:
 	var f := FileAccess.open("user://rule_grid_results.json", FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(results))
-	print("SUMMARY | pass %d | fail %d | n/a %d" % [passed, _failed(), na])
+	print("SUMMARY | pass %d | fail %d | n/a %d | skipped by exception %d" % [passed, _failed(), na, skipped])
 
 
 # ---------- helpers ----------
@@ -219,6 +221,8 @@ func _check_tap_enemy(_kind: String, ctx: Dictionary) -> String:
 # ---------- R3 ----------
 
 func _setup_guard(kind: String, ctx: Dictionary) -> String:
+	if sheet.flies(kind):
+		return "skipped by your exception E5"
 	var v := _victim_for(kind)
 	var t = world.spawn(kind, 0, Vector2(0, 150))
 	var gap := float(_st(kind)["range"]) + 20.0 + sheet.radius(v)
@@ -302,12 +306,17 @@ func _check_counters(kind: String, ctx: Dictionary) -> String:
 		nd.alive = true
 		if not world.troops.has(nd):
 			world.troops.append(nd)
+		var me = world.get_troop(ctx["id"])
+		me.ammo = -1  # the table, not the ammo, is under test here
+		world.order_attack([ctx["id"]], nd.id)
 	return ""
 
 
 # ---------- R2 ----------
 
 func _setup_mine_empty(kind: String, ctx: Dictionary) -> String:
+	if sheet.flies(kind):
+		return "skipped by your exception E5"
 	var m: Vector2 = world.mines[0]["pos"]
 	var t = world.spawn(kind, 0, m + Vector2(0, 140))
 	world.order_move([t.id], m)
@@ -319,6 +328,8 @@ func _check_mine_mine(_kind: String, _ctx: Dictionary) -> String:
 
 
 func _setup_survivors(kind: String, ctx: Dictionary) -> String:
+	if sheet.flies(kind):
+		return "skipped by your exception E5"
 	var v := _victim_for(kind)
 	var m: Vector2 = world.mines[0]["pos"]
 	world.mines[0]["owner"] = 1
@@ -425,6 +436,39 @@ func _check_card(kind: String, ctx: Dictionary) -> String:
 				return ""
 			var made := world.alive_troops(0).filter(func(t): return t.kind == kind).size()
 			return "PASS" if made == 1 else "FAIL: card left with %d units made, wanted 1" % made
+	return ""
+
+
+# ---------- E5 ----------
+
+func _setup_strike(kind: String, ctx: Dictionary) -> String:
+	if not sheet.flies(kind):
+		return "n/a: the exception is for aircraft"
+	var t = world.spawn(kind, 0, Vector2(0, 200))
+	var v := _victim_for(kind)
+	var d = _dummy(v if v != "" else "tank", 1, Vector2(0, -60), 100000.0)
+	ctx["id"] = t.id
+	ctx["spot"] = t.pos
+	ctx["stage"] = 0
+	world.order_attack([t.id], d.id)
+	return ""
+
+
+func _check_strike(_kind: String, ctx: Dictionary) -> String:
+	var t = world.get_troop(ctx["id"])
+	match ctx["stage"]:
+		0:
+			if t.air == "leaving":
+				if t.ammo != 0:
+					return "FAIL: left with ammo left"
+				ctx["stage"] = 1
+		1:
+			if t.air == "away":
+				ctx["stage"] = 2
+		2:
+			if t.air == "on":
+				var err: float = t.pos.distance_to(ctx["spot"])
+				return "PASS" if err <= 4.0 else "FAIL: came back %.1f pt from its spot" % err
 	return ""
 
 

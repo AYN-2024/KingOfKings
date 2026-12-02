@@ -231,6 +231,7 @@ func sync(delta: float) -> void:
 		if n == null:
 			n = _make_node(t)
 		n.position = Vector3(t.pos.x, 0, t.pos.y)
+		n.visible = t.air != "away"  # E5: reloading off screen
 		n.rotation.y = lerp_angle(n.rotation.y, -t.facing, minf(1.0, delta * 12.0))
 		var rot := n.find_child("Rotor", true, false)
 		if rot:
@@ -473,7 +474,7 @@ func troop_at_screen(p: Vector2):
 	var best = null
 	var bd := INF
 	for t in world.troops:
-		if not t.alive:
+		if not world.present(t):
 			continue
 		var r := maxf(world.sheet.radius(t.kind) * _px_per_pt() + 4.0, TAP_MIN_PX)
 		var d := _screen_of(t).distance_to(p)
@@ -512,7 +513,7 @@ func _rect_select(a: Vector2, b: Vector2) -> void:
 	var r := Rect2(Vector2(minf(a.x, b.x), minf(a.y, b.y)), (a - b).abs())
 	selected = []
 	for t in world.alive_troops(0):
-		if r.has_point(_screen_of(t)):
+		if world.present(t) and r.has_point(_screen_of(t)):
 			selected.append(t.id)
 
 

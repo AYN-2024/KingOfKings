@@ -244,7 +244,12 @@
     "air": 0.5,
     "base": 1
    },
-   "note": "vs.air: owner decided flying troops hit each other (E3, v0.7); 0.5 is my starting number"
+   "note": "vs.air: owner decided flying troops hit each other (E3, v0.7); 0.5 is my starting number",
+   "ammo": {
+    "value": 12,
+    "status": "guess",
+    "rule": "E5"
+   }
   },
   "drone": {
    "name": [
@@ -279,7 +284,12 @@
     "air": 0.5,
     "base": 0.25
    },
-   "note": "vs.air: owner decided flying troops hit each other (E3, v0.7); 0.5 is my starting number"
+   "note": "vs.air: owner decided flying troops hit each other (E3, v0.7); 0.5 is my starting number",
+   "ammo": {
+    "value": 2,
+    "status": "guess",
+    "rule": "E5"
+   }
   }
  },
  "not_troops": {

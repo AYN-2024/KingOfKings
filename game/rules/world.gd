@@ -29,6 +29,9 @@ class Troop:
 	var cool := 0.0
 	var facing := 0.0  # radians, 0 = facing up the screen
 	var hold_fire := false  # tests only
+	var ammo := -1  # aircraft only (E5); -1 = no limit
+	var air := "on"  # aircraft (E5): on | leaving | away | returning
+	var away_t := 0.0
 
 
 class Card:
@@ -118,10 +121,21 @@ func _make(kind: String, side: int, pos: Vector2) -> Troop:
 	t.post = pos
 	t.dest = pos
 	t.hp = float(sheet.stat(kind)["hp"])
+	if sheet.flies(kind):
+		t.ammo = _full_ammo(kind)
 	t.facing = 0.0 if side == 0 else PI
 	troops.append(t)
 	by_id[t.id] = t
 	return t
+
+
+func _full_ammo(kind: String) -> int:
+	return int(sheet.stat(kind).get("ammo", {"value": 6})["value"])
+
+
+## On the field and targetable (an aircraft reloading off screen is not).
+func present(t) -> bool:
+	return t.alive and t.air != "away"
 
 
 func get_troop(id: int) -> Troop:
@@ -157,7 +171,7 @@ func order_move(ids: Array, point: Vector2) -> void:
 ## R5: tap an enemy = the selection acts now. A troop that can't hurt it escorts (E4).
 func order_attack(ids: Array, target_id: int) -> void:
 	var tgt := get_troop(target_id)
-	if tgt == null or not tgt.alive:
+	if tgt == null or not present(tgt):
 		return
 	for id in ids:
 		var t := get_troop(id)
@@ -296,7 +310,7 @@ func _nearest_hurtable(t: Troop, within: float) -> Troop:
 	var best: Troop = null
 	var bd := INF
 	for o in troops:
-		if not o.alive or o.side == t.side or not _can_hurt(t, o):
+		if not present(o) or o.side == t.side or not _can_hurt(t, o):
 			continue
 		var d := t.pos.distance_to(o.pos) - sheet.radius(o.kind)
 		if d <= within and d < bd:
@@ -314,6 +328,8 @@ func _act(t: Troop) -> void:
 			_fire(t, b)
 		return
 	var step_pt := float(st["speed"]) * STEP
+	if sheet.flies(t.kind) and _air(t, step_pt):
+		return
 	match t.order:
 		"move":
 			# R6: goes exactly there; fires on the move at anything it can hurt (auto-fire)
@@ -325,7 +341,7 @@ func _act(t: Troop) -> void:
 				t.post = t.pos
 		"attack":
 			var tgt := get_troop(t.target_id)
-			if tgt == null or not tgt.alive:
+			if tgt == null or not present(tgt):
 				t.order = "guard"
 				t.post = t.pos
 				return
@@ -354,6 +370,50 @@ func _act(t: Troop) -> void:
 				_move_toward(t, t.post, step_pt, 0.0)
 
 
+## E5 (decided 2 Dec 2026): aircraft strike and return. They fly in on an order, fire
+## until out of ammo, leave the screen from their own edge, reload off screen, then come
+## back to their spot. They never guard and never take mines. Anti-air can shoot them down.
+## Returns true when this step is fully handled here.
+func _air(t: Troop, step_pt: float) -> bool:
+	var edge := Vector2(t.pos.x, HALF_H + 80.0 if t.side == 0 else -HALF_H - 80.0)
+	match t.air:
+		"leaving":
+			if _fly(t, edge, step_pt):
+				t.air = "away"
+				t.away_t = sheet.num("aircraft_reload_off_screen_s")
+				events.append({"type": "aircraft_away", "id": t.id})
+			return true
+		"away":
+			t.away_t -= STEP
+			if t.away_t <= 0.0:
+				t.ammo = _full_ammo(t.kind)
+				t.air = "returning"
+			return true
+		"returning":
+			if _fly(t, _free_spot(t.kind, t.post, t.id), step_pt):
+				t.air = "on"
+				t.order = "guard"
+			return true
+	if t.ammo == 0:
+		t.air = "leaving"
+		t.order = "guard"
+		return true
+	if t.order == "guard":
+		return true  # hovers at its spot; does not guard (E5)
+	return false
+
+
+## Straight flight with no map edge; aircraft never overlap each other (R8).
+func _fly(t: Troop, goal: Vector2, step_pt: float) -> bool:
+	var to := goal - t.pos
+	if to.length() <= step_pt:
+		t.pos = goal
+		return true
+	t.facing = atan2(to.x, -to.y)
+	t.pos += to.normalized() * step_pt
+	return false
+
+
 func _face(t: Troop, p: Vector2) -> void:
 	var d := p - t.pos
 	if d.length() > 0.01:
@@ -365,6 +425,8 @@ func _fire(t: Troop, o: Troop) -> void:
 		return
 	var st: Dictionary = sheet.stat(t.kind)
 	t.cool = float(st["reload_s"])
+	if t.ammo > 0:
+		t.ammo -= 1
 	t.last_shot_at = o.id
 	_face(t, o.pos)
 	_contact(t.pos.lerp(o.pos, 0.5))
@@ -518,6 +580,8 @@ func _mines() -> void:
 	for m in mines:
 		var present := [0, 0]
 		for t in alive_troops():
+			if sheet.flies(t.kind):
+				continue  # E5: aircraft don't guard or take mines
 			if t.pos.distance_to(m["pos"]) <= rad:
 				present[t.side] += 1
 		var taker := -1
@@ -554,16 +618,20 @@ func _deaths() -> void:
 			winner = 1 - t.side
 			events.append({"type": "match_over", "winner": winner})
 			continue
+		if sheet.flies(t.kind):
+			continue  # E5: aircraft never held a mine
 		# R2 add-on: when the last enemy in a mine circle dies, its killers walk in and take it.
 		for mi in mines.size():
 			var m: Dictionary = mines[mi]
 			if t.pos.distance_to(m["pos"]) > rad:
 				continue
-			var left := alive_troops(t.side).filter(func(o): return o.pos.distance_to(m["pos"]) <= rad)
+			var left := alive_troops(t.side).filter(func(o): return not sheet.flies(o.kind) and o.pos.distance_to(m["pos"]) <= rad)
 			if not left.is_empty():
 				continue
 			var fighters: Array = []
 			for o in alive_troops(1 - t.side):
+				if sheet.flies(o.kind):
+					continue  # E5
 				if o.last_shot_at == t.id and o.order != "move":
 					fighters.append(o.id)
 			if not fighters.is_empty():

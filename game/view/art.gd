@@ -93,12 +93,20 @@ static func load_model(kind: String, team: int, size: float) -> Node3D:
 	bob.name = "Bob"
 	fit.add_child(bob)
 	if PIECES.has(kind) and _has(PIECES[kind][0]):
-		bob.add_child(_inst(PIECES[kind][0]))
+		var hull := _inst(PIECES[kind][0])
+		bob.add_child(hull)
 		if _has(PIECES[kind][1]):
 			var tur := Node3D.new()
 			tur.name = "Turret"
-			tur.add_child(_inst(PIECES[kind][1]))
-			bob.add_child(tur)
+			# the model maker's socket on the hull (same front, identity fit): the turret
+			# turns about its own Y there. Without a socket it sits at the hull origin.
+			var socket := hull.find_child("TurretSocket", true, false) as Node3D
+			if socket:
+				socket.add_child(tur)
+				tur.add_child(_scene(PIECES[kind][1]))
+			else:
+				tur.add_child(_inst(PIECES[kind][1]))
+				bob.add_child(tur)
 	elif _has(kind):
 		var body := _inst(kind)
 		body.set_meta("paint", "team")
@@ -165,13 +173,17 @@ static func _box(n: Node3D, top: Node3D) -> AABB:
 	return box
 
 
-## Tripo (and glTF in general) puts the front at +Z; the game faces -Z.
-static func _inst(name: String) -> Node3D:
+static func _scene(name: String) -> Node3D:
 	if not _cache.has(name):
 		_cache[name] = load(model_path(name))
+	return (_cache[name] as PackedScene).instantiate()
+
+
+## Tripo (and glTF in general) puts the front at +Z; the game faces -Z.
+static func _inst(name: String) -> Node3D:
 	var holder := Node3D.new()
 	holder.name = name
-	holder.add_child((_cache[name] as PackedScene).instantiate())
+	holder.add_child(_scene(name))
 	if FRONT_IS_PLUS_Z:
 		holder.rotation.y = PI
 	return holder

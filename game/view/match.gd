@@ -275,6 +275,7 @@ func sync(delta: float) -> void:
 		n.rotation.y = lerp_angle(n.rotation.y, -t.facing, minf(1.0, delta * 12.0))
 		if world.sheet.has_trait(t.kind, "foot"):
 			_step_motion(n, moved, delta)
+		_aim_turret(n, t, delta)
 		var rot := n.find_child("Rotor", true, false)
 		if rot:
 			(rot as Node3D).rotate_y(delta * 30.0)
@@ -292,6 +293,22 @@ func sync(delta: float) -> void:
 	_update_mines()
 	_update_hud()
 	_tick_fx(delta)
+
+
+## The turret looks at what the unit last fired on while it is in sight, else turns
+## back to the front. View only: the rules still decide who is shot.
+func _aim_turret(n: Node3D, t, delta: float) -> void:
+	if not n.has_meta("turret"):
+		n.set_meta("turret", n.find_child("Turret", true, false) if n.find_child("Turret", true, false) else false)
+	var tur = n.get_meta("turret")
+	if not (tur is Node3D):
+		return
+	var want := 0.0
+	var o = world.get_troop(t.last_shot_at) if t.last_shot_at >= 0 else null
+	if o and o.alive and o.pos.distance_to(t.pos) <= world._range(t) * 1.3:
+		var d: Vector2 = o.pos - t.pos
+		want = -(atan2(d.x, -d.y) - t.facing)
+	(tur as Node3D).rotation.y = lerp_angle((tur as Node3D).rotation.y, want, minf(1.0, delta * 6.0))
 
 
 ## Code motion for a model that came without a rig: a step bob, a sway and a forward

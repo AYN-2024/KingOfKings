@@ -6,12 +6,15 @@ RIGHT = nose to the viewer's right (camera at -X), BACK = camera at -Z."""
 import numpy as np
 from PIL import Image
 
-# view: (camera direction it looks FROM, image-x axis in model space)
+# view: (camera direction it looks FROM, image-x axis, image-up axis, in model space)
+_UP = np.array([0, 1.0, 0])
 VIEWS = {
-    "front": (np.array([0, 0, 1.0]), np.array([1.0, 0, 0])),
-    "back": (np.array([0, 0, -1.0]), np.array([-1.0, 0, 0])),
-    "left": (np.array([1.0, 0, 0]), np.array([0, 0, -1.0])),
-    "right": (np.array([-1.0, 0, 0]), np.array([0, 0, 1.0])),
+    "front": (np.array([0, 0, 1.0]), np.array([1.0, 0, 0]), _UP),
+    "back": (np.array([0, 0, -1.0]), np.array([-1.0, 0, 0]), _UP),
+    "left": (np.array([1.0, 0, 0]), np.array([0, 0, -1.0]), _UP),
+    "right": (np.array([-1.0, 0, 0]), np.array([0, 0, 1.0]), _UP),
+    # overhead (vehicle roofs): camera above, nose (+Z) at the top of the picture
+    "top": (np.array([0, 1.0, 0]), np.array([-1.0, 0, 0]), np.array([0, 0, 1.0])),
 }
 DEPTH_RES = 512
 
@@ -25,19 +28,20 @@ def _bbox(img):
 
 class View:
     def __init__(self, name, path, V, F):
-        self.cam, self.ax = VIEWS[name]
+        self.cam, self.ax, self.up = VIEWS[name]
         x0, x1, y0, y1, self.img, self.fg = _bbox(Image.open(path))
         self.H, self.W = self.img.shape[:2]
         # model -> image: height fits the figure's height; centred on the figure's centre
-        s = (V[:, 0] * self.ax[0] + V[:, 2] * self.ax[2])
-        self.k = (y1 - y0) / (V[:, 1].max() - V[:, 1].min())
+        s = V @ self.ax
+        u = V @ self.up
+        self.k = (y1 - y0) / (u.max() - u.min())
         self.cx = (x0 + x1) / 2 - self.k * (s.min() + s.max()) / 2
-        self.cy = y1 + self.k * V[:, 1].min()
+        self.cy = y1 + self.k * u.min()
         self._depth(V, F)
 
     def to_img(self, P):
         s = P @ self.ax
-        return self.cx + self.k * s, self.cy - self.k * P[:, 1]
+        return self.cx + self.k * s, self.cy - self.k * (P @ self.up)
 
     def depth_of(self, P):
         return P @ self.cam  # bigger = closer to the camera

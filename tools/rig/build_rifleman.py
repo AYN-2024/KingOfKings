@@ -304,7 +304,9 @@ def skin(P, JI, W, G):
 # ---------------- rifle placement (in the rifle joint) ----------------
 
 RIFLE_SCALE = 0.5
-RIFLE_T = (0.0, -0.124, 0.10)  # raw rifle: y 0..0.5, z -0.5..0.5, muzzle +Z
+# rifle v002 (model maker, 2 Dec 2026): grip at the mesh origin; this offset keeps the
+# held position of v001 (whose numbers were (0, -0.124, 0.10)).
+RIFLE_T = (0.0, -0.010, -0.020)
 MUZZLE = (0.0, 0.03, 0.36)
 
 
@@ -432,7 +434,7 @@ def build(body_path, rifle_path, out, refs=None):
     body_views = {k: "%s/rifleman_body_%s.png" % (refs, k) for k in ("front", "back", "left", "right")}
     uv, png = baker.bake(V, N, F, project.Projector(body_views, V, F).color_at)
     body_mesh = g.textured_mesh("rifleman", V, N, F, uv, g.textured_material("body", g.texture(png)), JI, W)
-    rifle_views = {k: "%s/rifle/rifleman_rifle_%s.png" % (refs, k) for k in ("back", "left", "right")}
+    rifle_views = {k: "%s/rifle_v002/rifleman_rifle_%s.png" % (refs, k) for k in ("front", "back", "left", "right")}
     ruv, rpng = baker.bake(RV, RN, RF, project.Projector(rifle_views, RV, RF).color_at)
     rifle_mesh = g.textured_mesh("rifleman_rifle", RV, RN, RF, ruv, g.textured_material("rifle", g.texture(rpng)))
     # joints: nodes 0.. in J order

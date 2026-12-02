@@ -175,26 +175,28 @@ static func dashed_ring(r: float, col := Color("4fb4ff")) -> Node3D:
 static func ground_texture() -> Texture2D:
 	if _ground:
 		return _ground
-	var size := 256
-	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	# one painted sheet stretched over the whole field: no tiling seams
+	var w := 256
+	var h := 640
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
 	var big := FastNoiseLite.new()
 	big.seed = 3
-	big.frequency = 0.008
-	big.fractal_octaves = 4
+	big.frequency = 0.012
+	big.fractal_octaves = 3
 	var fine := FastNoiseLite.new()
 	fine.seed = 9
-	fine.frequency = 0.09
-	var dirt := Color("8a6a45")
-	var dirt2 := Color("6f5436")
-	var grass := Color("6f9a3e")
-	var grass2 := Color("4f7a2e")
-	for y in size:
-		for x in size:
+	fine.frequency = 0.15
+	var dirt := Color("8d6e4a")
+	var dirt2 := Color("7f6343")
+	var grass := Color("7f9c4c")
+	var grass2 := Color("718f42")
+	for y in h:
+		for x in w:
 			var g := big.get_noise_2d(x, y) * 0.5 + 0.5
 			var f := fine.get_noise_2d(x, y) * 0.5 + 0.5
 			var d := dirt.lerp(dirt2, f)
 			var gr := grass.lerp(grass2, f)
-			var t := smoothstep(0.5, 0.62, g)
+			var t := smoothstep(0.42, 0.68, g)
 			img.set_pixel(x, y, d.lerp(gr, t))
 	img.generate_mipmaps()
 	_ground = ImageTexture.create_from_image(img)
@@ -210,7 +212,6 @@ static func ground(w: float, h: float, seed_value := 4) -> Node3D:
 	g.mesh = p
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = ground_texture()
-	m.uv1_scale = Vector3(w / 200.0, h / 200.0, 1)
 	m.roughness = 1.0
 	g.material_override = m
 	root.add_child(g)

@@ -33,7 +33,13 @@ scene.render.fps = FPS
 _mats = {}
 
 
+def _lin(c):
+    # colours above are written as seen on screen (sRGB); Blender wants linear
+    return ((c / 12.92) if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+
+
 def mat(rgba):
+    rgba = (_lin(rgba[0]), _lin(rgba[1]), _lin(rgba[2]), rgba[3])
     key = tuple(round(c, 3) for c in rgba)
     if key not in _mats:
         m = bpy.data.materials.new("m%d" % len(_mats))

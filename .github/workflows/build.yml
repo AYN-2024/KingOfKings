@@ -87,28 +87,49 @@ jobs:
           godot --headless --path . --export-release "Web" build/web/index.html
           ls -la build/web
 
-      - name: Record the look test (rendered, watchable)
+      - name: Install the virtual screen and video tools
         run: |
-          set -e
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb mesa-utils libgl1-mesa-dri mesa-vulkan-drivers ffmpeg > /dev/null
           mkdir -p build/video
+
+      - name: Record a match (both sides played by the bot, rendered, watchable)
+        run: |
+          set -e
           xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
             --rendering-method mobile --rendering-driver vulkan \
-            --resolution 780x1688 --fixed-fps 30 \
-            --write-movie build/video/look_test.avi --quit-after 1080 \
-            res://game/view/look_test.tscn -- --demo
-          ffmpeg -loglevel error -y -i build/video/look_test.avi -vf "scale=390:-2" \
-            -c:v libx264 -pix_fmt yuv420p -crf 23 build/video/look_test.mp4
-          rm build/video/look_test.avi
-          ls -la build/video
+            --resolution 780x1732 --fixed-fps 30 \
+            --write-movie build/video/match.avi --quit-after 2700 \
+            res://game/view/match.tscn -- --autoplay
+          ffmpeg -loglevel error -y -i build/video/match.avi -vf "scale=390:-2" \
+            -c:v libx264 -pix_fmt yuv420p -crf 23 build/video/match.mp4
+          rm build/video/match.avi
+
+      - name: Rule grid tests (rendered and recorded, never headless)
+        run: |
+          set +e
+          xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
+            --rendering-method mobile --rendering-driver vulkan \
+            --resolution 780x1732 --fixed-fps 30 \
+            --write-movie build/video/rule_grid.avi --quit-after 40000 \
+            res://tests/rule_grid.tscn -- --ci 2>&1 | tee build/rule_grid.log
+          grep -E "^(RESULT|SUMMARY)" build/rule_grid.log > build/rule_grid_results.txt || true
+          cat build/rule_grid_results.txt
+          ffmpeg -loglevel error -y -i build/video/rule_grid.avi -vf "scale=390:-2" \
+            -c:v libx264 -pix_fmt yuv420p -crf 25 build/video/rule_grid.mp4
+          rm -f build/video/rule_grid.avi
+          if ! grep -q "^SUMMARY" build/rule_grid_results.txt; then echo "GRID_STATUS=crashed" >> "$GITHUB_ENV";
+          elif grep -q "| FAIL" build/rule_grid_results.txt; then echo "GRID_STATUS=fail" >> "$GITHUB_ENV";
+          else echo "GRID_STATUS=pass" >> "$GITHUB_ENV"; fi
+          grep -E "SCRIPT ERROR|Parse Error|ERROR:" build/rule_grid.log | head -20 || true
 
       - uses: actions/upload-artifact@v4
         with:
           name: king-of-kings-${{ github.ref_name }}
           path: |
             build/android/KingOfKings.apk
-            build/video/look_test.mp4
+            build/video/*.mp4
+            build/rule_grid_results.txt
             build/web
 
       - name: Publish branch pre-release (phone download)
@@ -121,4 +142,9 @@ jobs:
           gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
             --title "King of Kings build: $GITHUB_REF_NAME" \
             --notes "Debug build from commit $GITHUB_SHA. Install KingOfKings.apk on the phone." \
-            build/android/KingOfKings.apk build/video/look_test.mp4 build/web.zip
+            build/android/KingOfKings.apk build/video/match.mp4 build/video/rule_grid.mp4 build/rule_grid_results.txt build/web.zip
+
+      - name: Silent alarm - fail the run if any rule test failed
+        run: |
+          echo "Rule grid: $GRID_STATUS"
+          test "$GRID_STATUS" = "pass"

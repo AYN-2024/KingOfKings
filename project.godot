@@ -7,7 +7,7 @@ config_version=5
 
 config/name="King of Kings"
 config/description="Command a small modern army on one visible battlefield."
-run/main_scene="res://game/view/look_test.tscn"
+run/main_scene="res://game/view/match.tscn"
 
 [display]
 

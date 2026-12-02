@@ -27,6 +27,7 @@ var selected: Array = []
 var sel_rings: Dictionary = {}
 var mine_rings: Array = []
 var mine_fill: Array = []
+var mine_models: Array = []  # the owner's gold_mine.glb per mine, or null
 var fx: Array = []
 var hud: CanvasLayer
 var numbers: Label
@@ -86,9 +87,14 @@ func _build_scene() -> void:
 	var rad := world.sheet.mine_num("radius_pt")
 	for m in world.mines:
 		var at := Vector3(m["pos"].x, 0, m["pos"].y)
-		var base := Models.cyl(14, 6, Color("8a7a55"), at + Vector3(0, 3, 0))
-		add_child(base)
-		add_child(Models.cyl(8, 4, Color("e8c547"), at + Vector3(0, 8, 0)))
+		var mine_art := Art.load_model("gold_mine", 2, rad * 0.7)
+		if mine_art:
+			mine_art.position = at
+			add_child(mine_art)
+		else:
+			add_child(Models.cyl(14, 6, Color("8a7a55"), at + Vector3(0, 3, 0)))
+			add_child(Models.cyl(8, 4, Color("e8c547"), at + Vector3(0, 8, 0)))
+		mine_models.append(mine_art)
 		var r := Models.ring(rad, 2.0, Color("e8c547"))
 		r.position = at + Vector3(0, 0.6, 0)
 		add_child(r)
@@ -344,6 +350,8 @@ func _update_mines() -> void:
 		if m["owner"] >= 0:
 			c = Models.SIDE[m["owner"]]
 		mine_rings[i].material_override = Models.mat(c, true)
+		if mine_models[i]:
+			Art.set_team(mine_models[i], 2 if m["owner"] < 0 else m["owner"])
 		var f: MeshInstance3D = mine_fill[i]
 		f.visible = m["progress"] > 0.0
 		if f.visible:

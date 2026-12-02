@@ -4,16 +4,22 @@ Direction: the owner's "King of Kings unit design" sheet (2 Dec 2026). Chunky, t
 
 Put each GLB in `assets/units/` with the unit kind's name from `data/units.json`:
 
+File names agreed with the art brief (/mnt/project-files/art/king-of-kings-art-brief.md, 2 Dec 2026):
+
 | File | Notes |
 |---|---|
-| `rifleman.glb` | A-pose, rigged; animations named idle, walk, run, crouch_walk, shoot, reload when available |
-| `missile_soldier.glb` | same as rifleman |
-| `tank_hull.glb` + `tank_turret.glb` | hull without turret, turret alone, exported in the same space; `tank.glb` also works (turret won't turn) |
-| `helicopter.glb` | no main blades (code spins them) |
-| `humvee.glb`, `long_range_tank.glb`, `drone.glb`, `sniper.glb`, `base.glb` | later batches |
+| `rifleman.glb` + `rifleman_rifle.glb` | soldier empty-handed in A-pose, rigged; the rifle goes into the right hand bone. Animations named idle, walk, run, crouch_walk, shoot, reload when available |
+| `missile_soldier.glb` + `missile_soldier_launcher.glb` | same as rifleman |
+| `tank_hull.glb` + `tank_turret.glb` | hull without turret, turret alone, exported in the same space; the turret turns |
+| `long_range_tank_hull.glb` + `long_range_tank_turret.glb` | same as tank |
+| `humvee_body.glb` + `humvee_gun.glb` | same idea; the gun turns |
+| `helicopter.glb`, `drone.glb` | no main blades or propellers (code spins them) |
+| `sniper.glb`, `base.glb`, `gold_mine.glb` | mine and base carry a team-blue flag or roof so the owner shows |
+
+Laptop drop folder suggested by the brief: Documents\KingOfKings-art\ (gpt\..., glb\).
 
 Rules the game applies by itself:
 - Any export scale works: the model is fitted so its footprint is the unit sheet size (`size_pt`).
 - Forward is -Z in Godot (Blender: +Y). If a model faces the wrong way, say so and it gets a fixed turn.
-- Paint the player's colour in blue. The enemy gets the same model with the blue turned red by a shader. Yellow and other colours stay.
+- Paint the player's colour in blue, and use blue only for team paint (yellow lights, no blue glass, no red on units). The enemy gets the same model with the blue turned red by a shader; a mine nobody holds shows grey.
 - A kind with no file keeps the code-made placeholder.

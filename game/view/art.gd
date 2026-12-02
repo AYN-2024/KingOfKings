@@ -14,7 +14,7 @@ shader_type spatial;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform bool has_tex = true;
-uniform bool enemy = false;
+uniform int team = 0; // 0 player (blue as painted), 1 enemy (blue -> red), 2 nobody (blue -> grey)
 uniform float roughness_v = 0.85;
 
 vec3 rgb2hsv(vec3 c) {
@@ -33,12 +33,12 @@ vec3 hsv2rgb(vec3 c) {
 void fragment() {
 	vec3 col = albedo_color.rgb;
 	if (has_tex) { col *= texture(albedo_tex, UV).rgb; }
-	if (enemy) {
+	if (team != 0) {
 		vec3 hsv = rgb2hsv(col);
 		// blue family (hue about 0.55 to 0.75), saturated enough to be team paint
 		float blue = smoothstep(0.50, 0.56, hsv.x) * (1.0 - smoothstep(0.74, 0.80, hsv.x)) * smoothstep(0.18, 0.32, hsv.y);
-		vec3 red = hsv2rgb(vec3(0.0, hsv.y, hsv.z));
-		col = mix(col, red, blue);
+		vec3 swap = team == 1 ? hsv2rgb(vec3(0.0, hsv.y, hsv.z)) : vec3(hsv.z * 0.8);
+		col = mix(col, swap, blue);
 	}
 	ALBEDO = col;
 	ROUGHNESS = roughness_v;
@@ -54,29 +54,73 @@ static func model_path(kind: String) -> String:
 	return "res://assets/units/%s.glb" % kind
 
 
+## Two-piece kinds (names agreed with the art brief, 2 Dec 2026): the second piece turns.
+const PIECES := {
+	"tank": ["tank_hull", "tank_turret"],
+	"long_range_tank": ["long_range_tank_hull", "long_range_tank_turret"],
+	"humvee": ["humvee_body", "humvee_gun"],
+}
+## Soldiers come empty-handed in A-pose; the weapon is its own file, put in the right hand.
+const WEAPONS := {
+	"rifleman": "rifleman_rifle",
+	"missile_soldier": "missile_soldier_launcher",
+}
+
+
+static func _has(name: String) -> bool:
+	return ResourceLoader.exists(model_path(name))
+
+
 static func has_model(kind: String) -> bool:
-	return ResourceLoader.exists(model_path(kind)) or (kind == "tank" and ResourceLoader.exists(model_path("tank_hull")))
+	return _has(kind) or (PIECES.has(kind) and _has(PIECES[kind][0]))
 
 
-## Loads the owner's model for a kind, fitted so its footprint is `size` pt,
-## sitting on the ground, facing -Z. Returns null when there is no file.
-static func load_model(kind: String, side: int, size: float) -> Node3D:
+## Loads the owner's model for a kind (or "gold_mine", "base"), fitted so its footprint
+## is `size` pt, on the ground, facing -Z. team: 0 player, 1 enemy, 2 nobody.
+## Returns null when there is no file.
+static func load_model(kind: String, team: int, size: float) -> Node3D:
 	var root := Node3D.new()
-	if kind == "tank" and ResourceLoader.exists(model_path("tank_hull")):
-		var hull := _inst("tank_hull")
-		root.add_child(hull)
-		if ResourceLoader.exists(model_path("tank_turret")):
+	if PIECES.has(kind) and _has(PIECES[kind][0]):
+		root.add_child(_inst(PIECES[kind][0]))
+		if _has(PIECES[kind][1]):
 			var tur := Node3D.new()
 			tur.name = "Turret"
-			tur.add_child(_inst("tank_turret"))
+			tur.add_child(_inst(PIECES[kind][1]))
 			root.add_child(tur)
-	elif ResourceLoader.exists(model_path(kind)):
-		root.add_child(_inst(kind))
+	elif _has(kind):
+		var body := _inst(kind)
+		root.add_child(body)
+		if WEAPONS.has(kind) and _has(WEAPONS[kind]):
+			_arm(body, _inst(WEAPONS[kind]))
 	else:
 		return null
 	_fit(root, size)
-	_team(root, side)
+	_team(root, team)
 	return root
+
+
+## Puts a weapon in the right hand bone (any bone whose name says hand and right).
+static func _arm(body: Node3D, weapon: Node3D) -> void:
+	var skel: Skeleton3D = null
+	for n in body.find_children("*", "Skeleton3D", true, false):
+		skel = n
+		break
+	if skel == null:
+		body.add_child(weapon)
+		return
+	var bone := -1
+	for i in skel.get_bone_count():
+		var b := skel.get_bone_name(i).to_lower()
+		if b.contains("hand") and (b.contains("right") or b.ends_with("r") or b.contains("_r") or b.contains(".r")):
+			bone = i
+			break
+	if bone < 0:
+		body.add_child(weapon)
+		return
+	var att := BoneAttachment3D.new()
+	att.bone_name = skel.get_bone_name(bone)
+	skel.add_child(att)
+	att.add_child(weapon)
 
 
 static func _inst(name: String) -> Node3D:
@@ -109,6 +153,15 @@ static func _fit(root: Node3D, size: float) -> void:
 
 
 ## Every surface gets the team shader with its own texture and colour.
+static func set_team(root: Node3D, team: int) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in (m.mesh.get_surface_count() if m.mesh else 0):
+			var sm := m.get_surface_override_material(i) as ShaderMaterial
+			if sm:
+				sm.set_shader_parameter("team", team)
+
+
 static func _team(root: Node3D, side: int) -> void:
 	if _shader == null:
 		_shader = Shader.new()
@@ -121,7 +174,7 @@ static func _team(root: Node3D, side: int) -> void:
 			var src := m.get_active_material(i)
 			var sm := ShaderMaterial.new()
 			sm.shader = _shader
-			sm.set_shader_parameter("enemy", side == 1)
+			sm.set_shader_parameter("team", side)
 			if src is BaseMaterial3D:
 				var bm := src as BaseMaterial3D
 				sm.set_shader_parameter("albedo_color", bm.albedo_color)

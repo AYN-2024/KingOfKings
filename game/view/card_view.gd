@@ -80,7 +80,10 @@ func _draw() -> void:
 		draw_rect(Rect2(0, size.y - h, size.x, h), Color(color, 0.85))
 	draw_rect(r, Color(1, 1, 1, 0.5), false, 1.5)
 	var font := get_theme_default_font()
-	draw_string(font, Vector2(6, size.y * 0.55), title, HORIZONTAL_ALIGNMENT_CENTER, size.x - 12, 14, Color.WHITE)
+	var fs := 14
+	while fs > 8 and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 8:
+		fs -= 1
+	draw_string(font, Vector2(4, size.y * 0.55), title, HORIZONTAL_ALIGNMENT_CENTER, size.x - 8, fs, Color.WHITE)
 	draw_string(font, Vector2(6, size.y - 8), "%d" % cost, HORIZONTAL_ALIGNMENT_CENTER, size.x - 12, 12, Color("ffe58a"))
 	if busy:
 		draw_string(font, Vector2(6, 20), "×%d" % (ordered - built), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 12, 14, Color.WHITE)

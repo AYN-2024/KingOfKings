@@ -33,3 +33,9 @@ Rules the game applies by itself:
   Walking is code motion (bob, sway, lean, kick on fire) until a rigged export arrives.
 - Wanted next from Tripo: the same model exported WITH its texture, and rigged with
   idle / walk / run / shoot if the plan allows.
+- Owner (2 Dec 2026): no Tripo texture (they don't like it) and no auto-rig on their plan, so we
+  paint and rig. `tools/rig/build_rifleman.py` (pure Python + numpy) builds `assets/units/rifleman.glb`
+  from the two source files in `tools/rig/src/`: colours by body region after the design sheet
+  (`tools/rig/paint.py`), a 17-bone skeleton, the rifle held in both hands on a rifle bone, and
+  animations idle, walk, run, crouch_walk, shoot, reload. The goggles are fused to the face in the
+  Tripo mesh (one closed piece), so they are painted, not separate.

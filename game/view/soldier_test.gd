@@ -119,7 +119,7 @@ func _build_soldier() -> void:
 		soldier.add_child(art)
 		bob = art.get_node_or_null("Fit/Bob")
 		muzzle = art.find_child("Muzzle", true, false)
-		model_name = "your Tripo3D rifleman"
+		model_name = "your Tripo3D rifleman, painted and rigged by us"
 		var player0: AnimationPlayer = art.find_child("AnimationPlayer", true, false)
 		if player0 and player0.get_animation_list().size() > 0:
 			_build_tree(player0, art)
@@ -396,6 +396,9 @@ func _next_step() -> void:
 func _muzzle() -> Vector3:
 	if muzzle:
 		return muzzle.global_position
+	if soldier.find_child("Weapon", true, false):
+		var w := soldier.find_child("Weapon", true, false) as Node3D
+		return w.global_transform * Vector3(0, 0.3, 0.5)
 	# rifle muzzle in the stand-in's space (Blender (0.12, 0.72, 1.2) -> Godot (0.12, 1.2, -0.72))
 	var model: Node3D = soldier.get_child(0)
 	return model.global_transform * Vector3(0.12, 1.2, -0.72)

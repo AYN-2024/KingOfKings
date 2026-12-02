@@ -290,10 +290,19 @@ func sync(delta: float) -> void:
 ## lean while walking, a kick back when it fires. In model units (body height about 1).
 ## Replaced by the model's own walk once a rigged export arrives.
 func _step_motion(n: Node3D, moved: float, delta: float) -> void:
+	var walking := moved / maxf(delta, 0.0001) > 2.0
+	var ap := _anim_player(n)
+	if ap:
+		# the rigged model's own animations (walk while moving, a shot plays out when still)
+		var want := "walk" if walking else "idle"
+		if ap.current_animation == "shoot" and ap.is_playing() and not walking:
+			return
+		if ap.current_animation != want and ap.has_animation(want):
+			ap.play(want, 0.15)
+		return
 	var bob := n.get_node_or_null("Fit/Bob") as Node3D
 	if bob == null:
 		return
-	var walking := moved / maxf(delta, 0.0001) > 2.0
 	var ph: float = n.get_meta("ph", 0.0)
 	if walking:
 		ph += moved * 0.55  # about one stride per 6 pt
@@ -306,9 +315,27 @@ func _step_motion(n: Node3D, moved: float, delta: float) -> void:
 	bob.position.z = lerpf(bob.position.z, 0.0, minf(1.0, delta * 14.0))
 
 
+func _anim_player(n: Node3D) -> AnimationPlayer:
+	if not n.has_meta("ap"):
+		var found := n.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if found:
+			for a in ["idle", "walk", "run", "crouch_walk"]:
+				if found.has_animation(a):
+					found.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+		n.set_meta("ap", found if found else false)  # false: none (a null meta is erased)
+	var ap = n.get_meta("ap")
+	return ap if ap is AnimationPlayer else null
+
+
 func _kick(id: int) -> void:
 	var n: Node3D = nodes.get(id)
 	if n:
+		var ap := _anim_player(n)
+		if ap:
+			if ap.current_animation != "walk" and ap.has_animation("shoot"):
+				ap.play("shoot", 0.05)
+				ap.queue("idle")
+			return
 		var bob := n.get_node_or_null("Fit/Bob") as Node3D
 		if bob:
 			bob.position.z = 0.06

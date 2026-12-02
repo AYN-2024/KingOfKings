@@ -103,7 +103,7 @@ static func load_model(kind: String, team: int, size: float) -> Node3D:
 		var body := _inst(kind)
 		body.set_meta("paint", "team")
 		bob.add_child(body)
-		if WEAPONS.has(kind) and _has(WEAPONS[kind]):
+		if WEAPONS.has(kind) and _has(WEAPONS[kind]) and body.find_child("Weapon", true, false) == null:
 			var weapon := _inst(WEAPONS[kind])
 			weapon.set_meta("paint", "metal")
 			_arm(body, weapon)

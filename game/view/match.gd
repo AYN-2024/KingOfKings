@@ -185,6 +185,14 @@ func _build_hud() -> void:
 		view_btn.text = "top" if tilted else "tilt"
 		_aim_camera())
 	root.add_child(view_btn)
+	var look_btn := Button.new()
+	look_btn.text = "soldier"
+	look_btn.add_theme_font_size_override("font_size", 11)
+	look_btn.position = Vector2(56, 10)
+	look_btn.size = Vector2(58, 28)
+	look_btn.modulate = Color(1, 1, 1, 0.6)
+	look_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://game/view/soldier_test.tscn"))
+	root.add_child(look_btn)
 	rect = ColorRect.new()
 	rect.color = Color(1, 1, 1, 0.15)
 	rect.visible = false

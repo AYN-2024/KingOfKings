@@ -70,6 +70,17 @@ jobs:
           done
           cat "$HOME/.config/godot/editor_settings-4.7.tres"
 
+      - name: Build the stand-in soldier with Blender (script-made, rigged, animated)
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq blender > /dev/null
+          blender --version | head -1
+          mkdir -p assets/units
+          blender -b --python tools/blender/soldier.py -- "$PWD/assets/units/soldier_standin.glb" 2>&1 | grep -E "WROTE|Error|Traceback|gltf" || true
+          ls -la assets/units
+          test -s assets/units/soldier_standin.glb
+
       - name: Import project
         run: |
           godot --headless --path . --import || true
@@ -104,6 +115,18 @@ jobs:
           ffmpeg -loglevel error -y -i build/video/match.avi -vf "scale=390:-2" \
             -c:v libx264 -pix_fmt yuv420p -crf 23 build/video/match.mp4
           rm build/video/match.avi
+
+      - name: Record the soldier look test (rendered, watchable)
+        run: |
+          set +e
+          timeout 15m xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
+            --rendering-method mobile --rendering-driver vulkan \
+            --resolution 780x1732 --fixed-fps 30 \
+            --write-movie build/video/soldier.avi --quit-after 1620 \
+            res://game/view/soldier_test.tscn 2>&1 | grep -E "SCRIPT ERROR|ERROR|at: " | head -30
+          ffmpeg -loglevel error -y -i build/video/soldier.avi -vf "scale=390:-2" \
+            -c:v libx264 -pix_fmt yuv420p -crf 22 build/video/soldier.mp4
+          rm -f build/video/soldier.avi
 
       - name: Rule grid tests (rendered and recorded, never headless)
         run: |
@@ -143,7 +166,7 @@ jobs:
           gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
             --title "King of Kings build: $GITHUB_REF_NAME" \
             --notes "Debug build from commit $GITHUB_SHA. Install KingOfKings.apk on the phone." \
-            build/android/KingOfKings.apk build/video/match.mp4 build/video/rule_grid.mp4 build/rule_grid_results.txt build/web.zip
+            build/android/KingOfKings.apk build/video/match.mp4 build/video/rule_grid.mp4 build/video/soldier.mp4 build/rule_grid_results.txt build/web.zip
 
       - name: Silent alarm - fail the run if any rule test failed
         run: |

@@ -44,7 +44,7 @@ func _ready() -> void:
 		_add("R8 no overlap", kind, _setup_overlap, _check_overlap, 8.0)
 		_add("R9 tracked vehicle crushes soldier", kind, _setup_crush, _check_crush, 10.0)
 		_add("R10 dies and vanishes", kind, _setup_die, _check_die, 2.0)
-		_add("R12 card: tap x3, minus once, card leaves", kind, _setup_card, _check_card, 40.0)
+		_add("R12 card gives one unit, then vanishes", kind, _setup_card, _check_card, 40.0)
 	_add("R11 a way back: no mine pays more", "both sides", _setup_way_back, _check_way_back, 1.0)
 	_add("R4 first contact signal", "any", _setup_contact, _check_contact, 6.0)
 	_next()
@@ -405,31 +405,26 @@ func _setup_card(kind: String, ctx: Dictionary) -> String:
 	world.deal(0, [kind])
 	var cost := float(_st(kind)["cost"])
 	world.sides[0].gold = cost * 3.0
-	ctx["cost"] = cost
 	ctx["stage"] = 0
 	return ""
 
 
+## R12 (owner, 2 Dec 2026): every card gives one unit, not more, and the card vanishes.
 func _check_card(kind: String, ctx: Dictionary) -> String:
 	var sd = world.sides[0]
-	world.sides[0].income = 0.0
 	match ctx["stage"]:
 		0:
-			for i in 3:
-				if not world.card_tap(0, 0):
-					return "FAIL: tap %d was refused" % (i + 1)
-			if not world.card_minus(0, 0):
-				return "FAIL: minus was refused"
-			var c = sd.hand[0]
-			if c.ordered != 2:
-				return "FAIL: ordered %d after 3 taps and a minus" % c.ordered
+			if not world.card_tap(0, 0):
+				return "FAIL: the tap was refused"
+			if world.card_tap(0, 0):
+				return "FAIL: a second tap ordered a second unit"
+			ctx["first_card"] = sd.hand[0]
 			ctx["stage"] = 1
 		1:
+			if sd.hand.has(ctx["first_card"]):
+				return ""
 			var made := world.alive_troops(0).filter(func(t): return t.kind == kind).size()
-			if sd.hand.is_empty() or sd.hand[0].kind != kind or sd.hand[0].ordered == 0:
-				if made == 2:
-					return "PASS"
-				return "FAIL: card left with %d units made, wanted 2" % made
+			return "PASS" if made == 1 else "FAIL: card left with %d units made, wanted 1" % made
 	return ""
 
 

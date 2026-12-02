@@ -167,7 +167,8 @@ func order_attack(ids: Array, target_id: int) -> void:
 		t.target_id = target_id
 
 
-## R12: tap = one more unit, while the card's window is open.
+## R12 (changed 2 Dec 2026, owner): every card gives one unit, not more, then the card
+## vanishes from the hand. So a tap orders the card's single unit and the card closes.
 func card_tap(side: int, slot: int) -> bool:
 	var sd: Side = sides[side]
 	if slot >= sd.hand.size():
@@ -181,12 +182,14 @@ func card_tap(side: int, slot: int) -> bool:
 	if not _room_for(side, c.kind, 1 + _queued(side)):
 		return false
 	sd.gold -= cost
-	c.ordered += 1
+	c.ordered = 1
+	c.window_open = false  # one unit per card
 	events.append({"type": "card_tap", "side": side, "slot": slot})
 	return true
 
 
-## R12: the minus removes one unit that is not yet in production. Refunds.
+## R12 minus (from the multi-unit card): with one unit per card there is never a unit
+## outside production, so this refuses. Kept until the owner says what cancel means now.
 func card_minus(side: int, slot: int) -> bool:
 	var sd: Side = sides[side]
 	if slot >= sd.hand.size():
@@ -251,7 +254,6 @@ func _economy() -> void:
 
 # R12: the card stays until its whole order is out, then leaves; the next one comes in.
 func _production() -> void:
-	var win_min := sheet.num("card_add_window_min_s")
 	for s in 2:
 		var sd: Side = sides[s]
 		var busy := false
@@ -269,10 +271,6 @@ func _production() -> void:
 				var b := base_of(s)
 				var at := b.pos + Vector2(0, -50 if s == 0 else 50) if b else Vector2(0, BASE_Y - 50 if s == 0 else -BASE_Y + 50)
 				spawn(c.kind, s, at)
-			if c.built >= 1 and c.open_for >= win_min:
-				if c.window_open:
-					c.window_open = false
-					events.append({"type": "card_order_closed", "side": s, "kind": c.kind})
 			if c.built >= c.ordered and not c.window_open:
 				sd.hand.erase(c)
 				sd.queue.append(c.kind)  # back of the line

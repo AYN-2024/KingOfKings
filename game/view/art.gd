@@ -110,7 +110,7 @@ static func load_model(kind: String, team: int, size: float) -> Node3D:
 	else:
 		return null
 	_fit(root, size)
-	_team(root, team)
+	_team(root, team, kind)
 	return root
 
 
@@ -210,10 +210,20 @@ static func set_team(root: Node3D, team: int) -> void:
 				sm.set_shader_parameter("team", team)
 
 
-static func _team(root: Node3D, side: int) -> void:
+## A surface whose material is named "paint" is painted per pixel by
+## assets/units/<kind>_paint.gdshader (clean edges, made by our rig script).
+static func _paint_shader(kind: String) -> Shader:
+	var path := "res://assets/units/%s_paint.gdshader" % kind
+	if not _cache.has(path):
+		_cache[path] = load(path) if ResourceLoader.exists(path) else null
+	return _cache[path]
+
+
+static func _team(root: Node3D, side: int, kind := "") -> void:
 	if _shader == null:
 		_shader = Shader.new()
 		_shader.code = TEAM_SHADER
+	var painter := _paint_shader(kind) if kind != "" else null
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		if m.mesh == null:
@@ -221,6 +231,11 @@ static func _team(root: Node3D, side: int) -> void:
 		for i in m.mesh.get_surface_count():
 			var src := m.get_active_material(i)
 			var sm := ShaderMaterial.new()
+			if painter and src and src.resource_name == "paint":
+				sm.shader = painter
+				sm.set_shader_parameter("team", side)
+				m.set_surface_override_material(i, sm)
+				continue
 			sm.shader = _shader
 			sm.set_shader_parameter("team", side)
 			var paint := _paint_of(m)

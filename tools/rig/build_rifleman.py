@@ -225,14 +225,15 @@ def gait(length, swing, knee, lean, bob, crouch=0.0, n=8):
         # negative X swings a leg forward; positive X bends the knee back
         p["thigh.L"] = q_euler(x=-swing * s - crouch * 55)
         p["thigh.R"] = q_euler(x=swing * s - crouch * 55)
-        p["shin.L"] = q_euler(x=knee * max(0.0, -c) + crouch * 80 + 6)
-        p["shin.R"] = q_euler(x=knee * max(0.0, c) + crouch * 80 + 6)
+        # the knee bends while that leg swings forward (recovery), the standing leg stays straight
+        p["shin.L"] = q_euler(x=knee * max(0.0, c) + crouch * 80 + 4)
+        p["shin.R"] = q_euler(x=knee * max(0.0, -c) + crouch * 80 + 4)
         p["foot.L"] = q_euler(x=-crouch * 25)
         p["foot.R"] = q_euler(x=-crouch * 25)
         p["spine"] = q_euler(x=lean + crouch * 15, y=4 * s)
         p["hips"] = q_euler(y=-6 * s, z=2 * c)
         p["head"] = q_euler(x=-lean * 0.6 - crouch * 10)
-        t = (0, -abs(math.cos(ph)) * bob - crouch * 0.13 + bob * 0.5, 0)
+        t = (0, -abs(s) * bob - crouch * 0.13 + bob * 0.5, 0)  # lowest at foot contact
         keys.append((i / n * length, p, t))
     return keys
 
@@ -243,8 +244,8 @@ def anims():
     A["idle"] = [(0.0, merge(base, {"spine": q_euler(x=0)}), (0, 0, 0)),
                  (1.0, merge(base, {"spine": q_euler(x=3), "head": q_euler(x=-2, y=6)}), (0, -0.006, 0)),
                  (2.0, merge(base, {"spine": q_euler(x=0)}), (0, 0, 0))]
-    A["walk"] = gait(0.9, 26, 38, 6, 0.025)
-    A["run"] = gait(0.6, 42, 70, 16, 0.05)
+    A["walk"] = gait(0.9, 24, 40, 5, 0.02)
+    A["run"] = gait(0.56, 36, 75, 11, 0.035)
     A["crouch_walk"] = gait(1.1, 16, 24, 10, 0.012, crouch=1.0)
     kick = hold(rifle_back=0.03)
     A["shoot"] = [(0.0, base, (0, 0, 0)),
@@ -342,6 +343,20 @@ class Glb:
         self.j["meshes"].append({"name": name, "primitives": prims})
         return len(self.j["meshes"]) - 1
 
+    def painted_mesh(self, name, V, N, F, JI, W, mat):
+        """Welded mesh whose UVs carry the rest position: UV = (x, y), UV2 = (z, normal z).
+        The game paints it per pixel (assets/units/<kind>_paint.gdshader), so edges are clean."""
+        attrs = {"POSITION": self.acc(V.astype(np.float32), 5126, "VEC3", 34962, True),
+                 "NORMAL": self.acc(N.astype(np.float32), 5126, "VEC3", 34962),
+                 "TEXCOORD_0": self.acc(V[:, :2].astype(np.float32), 5126, "VEC2", 34962),
+                 "TEXCOORD_1": self.acc(np.c_[V[:, 2], N[:, 2]].astype(np.float32), 5126, "VEC2", 34962),
+                 "JOINTS_0": self.acc(JI, 5123, "VEC4", 34962),
+                 "WEIGHTS_0": self.acc(W, 5126, "VEC4", 34962)}
+        idx = F.reshape(-1).astype(np.uint32)
+        self.j["meshes"].append({"name": name, "primitives": [
+            {"attributes": attrs, "indices": self.acc(idx, 5125, "SCALAR", 34963), "material": mat}]})
+        return len(self.j["meshes"]) - 1
+
     def node(self, **kw):
         self.j["nodes"].append(kw)
         return len(self.j["nodes"]) - 1
@@ -368,7 +383,7 @@ def build(body_path, rifle_path, out):
     JI, W = weights(V)
     g = Glb()
     mats = {k: g.material(k, c) for k, c in paint.COLORS.items()}
-    body_mesh = g.mesh("rifleman", V, N, F, R, mats, JI, W)
+    body_mesh = g.painted_mesh("rifleman", V, N, F, JI, W, g.material("paint", (1, 1, 1)))
     rifle_mesh = g.mesh("rifleman_rifle", RV, RN, RF, RR, mats)
     # joints: nodes 0.. in J order
     for i, (n, p, pos) in enumerate(J):

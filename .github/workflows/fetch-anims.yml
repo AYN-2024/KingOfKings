@@ -1,0 +1,28 @@
+name: fetch animation library
+on:
+  push:
+    paths: [".github/workflows/fetch-anims.yml", "tools/fetch/**"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download (CC0, Quaternius Universal Animation Library, Standard)
+        run: |
+          mkdir -p lib && cd lib
+          curl -fL -o ual1.zip "https://opengameart.org/sites/default/files/universal_animation_librarystandard.zip" || \
+          curl -fL -o ual1.zip "https://store.godotengine.org/asset/quaternius/universal-animation-library/download/44/" || true
+          curl -fL -o ual2.zip "https://opengameart.org/sites/default/files/universal_animation_library_2standard.zip" || true
+          ls -la
+          for z in *.zip; do echo "== $z"; unzip -l "$z" | head -80; done
+      - name: Keep as a release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd lib
+          gh release delete anim-library -y --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+          sleep 3
+          gh release create anim-library *.zip --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "Animation library (CC0, Quaternius)" --notes "CC0 animation library for the rig scripts" --target "$GITHUB_SHA"

@@ -13,7 +13,7 @@ COLORS = {
     "boots": (0.17, 0.13, 0.10),
     "goggles": (0.98, 0.78, 0.22),
     "chevron": (0.96, 0.96, 0.94),
-    "glove": (0.24, 0.22, 0.20),
+    "glove": (0.30, 0.26, 0.22),
     "metal": (0.22, 0.22, 0.22),
     "accent": (0.98, 0.80, 0.16),
 }
@@ -67,4 +67,37 @@ def rifle_regions(V, F, N):
     out = np.full(len(F), "metal", dtype=object)
     # yellow details: a band near the muzzle and the magazine base
     out[(c[:, 2] > 0.28) & (c[:, 2] < 0.34)] = "accent"
+    return out
+
+
+# ---- per point colours (texture bake), same design as assets/units/rifleman_paint.gdshader ----
+def color_at(P, N):
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    nz = N[:, 2] / (np.linalg.norm(N, axis=1) + 1e-9)
+    ax = np.abs(x)
+    C = {k: np.array(v) for k, v in COLORS.items()}
+    out = np.tile(C["uniform"], (len(P), 1))
+
+    def put(mask, name):
+        out[mask] = C[name]
+
+    put(y < 0.105, "boots")
+    belt = (y >= 0.405) & (y < 0.475) & (ax < 0.30)
+    put(belt, "khaki")
+    torso = (y >= 0.475) & (y < 0.70)
+    plate = (ax < 0.165) & (np.abs(z) > 0.035)
+    shoulder = (ax > 0.19) & (y > 0.565)
+    put(torso & (plate | shoulder), "team")
+    put(torso & (y > 0.49) & (y < 0.56) & (z > 0.07) & (ax > 0.03) & (ax < 0.13), "khaki")
+    put((ax > 0.215) & (y > 0.14) & (y < 0.565), "uniform")
+    put((ax > 0.31) & (y > 0.14) & (y < 0.36), "glove")
+    head = y >= 0.70
+    put(head, "team")
+    front = head & (z > 0.03) & (nz > 0.2) & (ax < 0.135) & (y < 0.865)
+    put(front, "skin")
+    put(front & (y < 0.775), "beard")
+    put(front & (y > 0.80), "goggles")
+    put(head & (ax > 0.13) & (y > 0.74) & (y < 0.88), "uniform")
+    v = y - (0.885 + ax * 0.55)
+    put(head & (z > 0.04) & (nz > 0.15) & (ax < 0.075) & (v > -0.014) & (v < 0.014), "chevron")
     return out

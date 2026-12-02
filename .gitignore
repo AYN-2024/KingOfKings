@@ -1,0 +1,13 @@
+# Godot
+.godot/
+*.import
+export_presets.cfg
+/build/
+# OS
+.DS_Store
+Thumbs.db
+# Secrets never go in the repository
+*.p12
+*.mobileprovision
+*.keystore
+*.jks

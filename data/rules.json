@@ -1,0 +1,110 @@
+{
+ "_about": "Rulebook numbers the game reads. Source of truth: the King of Kings rulebook (R numbers). status decided = the owner said it; guess = mine, tunable in Setup. Only guesses get sliders.",
+ "army_cap": {
+  "value": 69,
+  "status": "decided",
+  "rule": "R13",
+  "test_setting": 20
+ },
+ "start_gold": {
+  "value": 250,
+  "status": "guess",
+  "rule": "R11"
+ },
+ "base_income_with_mine": {
+  "value": 3,
+  "status": "guess",
+  "rule": "R11"
+ },
+ "base_income_no_mine": {
+  "value": 10,
+  "status": "guess",
+  "rule": "R11",
+  "note": "the way-back idea is decided; the numbers are guesses"
+ },
+ "mines": {
+  "count": {
+   "value": 2,
+   "status": "decided"
+  },
+  "radius_pt": {
+   "value": 56,
+   "status": "guess"
+  },
+  "capture_s": {
+   "value": 8,
+   "status": "guess"
+  },
+  "capture_neutral_s": {
+   "value": 6,
+   "status": "guess"
+  },
+  "gold_per_s": {
+   "value": 8,
+   "status": "guess"
+  },
+  "rule": "R2"
+ },
+ "guard_step_pt": {
+  "value": 40,
+  "status": "guess",
+  "rule": "R3"
+ },
+ "contact_signal": {
+  "new_fight_pt": {
+   "value": 110,
+   "status": "guess"
+  },
+  "quiet_s": {
+   "value": 8,
+   "status": "guess"
+  },
+  "rule": "R4"
+ },
+ "arrival_pt": {
+  "value": 2,
+  "status": "guess",
+  "pass_mark": 3,
+  "rule": "R6"
+ },
+ "card_add_window_min_s": {
+  "value": 1.5,
+  "status": "guess",
+  "rule": "R12",
+  "note": "my reading, not confirmed"
+ },
+ "hand_size": {
+  "value": 4,
+  "status": "decided",
+  "rule": "R12"
+ },
+ "set_size": {
+  "value": 9,
+  "status": "decided",
+  "rule": "R12"
+ },
+ "zoom_max": {
+  "value": 2.5,
+  "status": "guess",
+  "rule": "R7",
+  "note": "zoom itself on trial"
+ },
+ "exceptions": {
+  "E1": {
+   "what": "aircraft fly over ground units (exception to R8)",
+   "status": "under question"
+  },
+  "E2": {
+   "what": "aircraft in the air can't be crushed (exception to R9)",
+   "status": "under question"
+  },
+  "E3": {
+   "what": "rifleman, tank, long-range tank, sniper can't shoot aircraft",
+   "status": "decided"
+  },
+  "E4": {
+   "what": "a troop that can't hurt the tapped enemy escorts",
+   "status": "decided"
+  }
+ }
+}

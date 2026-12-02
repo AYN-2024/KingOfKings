@@ -1,0 +1,25 @@
+; King of Kings. Godot project settings.
+; Portrait phone game (owner's decision, 2 Dec 2026).
+
+config_version=5
+
+[application]
+
+config/name="King of Kings"
+config/description="Command a small modern army on one visible battlefield."
+
+[display]
+
+window/size/viewport_width=390
+window/size/viewport_height=844
+window/handheld/orientation=1
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[rendering]
+
+renderer/rendering_method="mobile"

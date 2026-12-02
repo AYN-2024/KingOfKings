@@ -1,0 +1,311 @@
+{
+ "_about": "Unit sheet: every fact about each troop kind, once. Copied from prototype v0.13.1 (2 Dec 2026). Numbers are guesses to tune by play unless marked decided. Traits, not names, decide which rules reach a kind (rulebook R1). A kind missing a fact must not start.",
+ "armor_classes": [
+  "soldier",
+  "light",
+  "heavy",
+  "air",
+  "base"
+ ],
+ "kinds": {
+  "tank": {
+   "name": [
+    "tank",
+    "tanks"
+   ],
+   "card": "Tank",
+   "role": "vs vehicles",
+   "traits": [
+    "troop",
+    "vehicle",
+    "tracked"
+   ],
+   "size_pt": {
+    "value": 33,
+    "status": "decided"
+   },
+   "armor": "heavy",
+   "hp": 320,
+   "speed": 30,
+   "range": 115,
+   "damage": 40,
+   "reload_s": 2.2,
+   "projectile": "shell",
+   "cost": 200,
+   "cap": 4,
+   "build_s": 6,
+   "vs": {
+    "soldier": 0.1,
+    "light": 1,
+    "heavy": 1,
+    "air": 0,
+    "base": 1
+   }
+  },
+  "humvee": {
+   "name": [
+    "humvee",
+    "humvees"
+   ],
+   "card": "Humvee",
+   "role": "vs soldiers + air",
+   "traits": [
+    "troop",
+    "vehicle"
+   ],
+   "size_pt": {
+    "value": 24,
+    "status": "guess"
+   },
+   "armor": "light",
+   "hp": 150,
+   "speed": 52,
+   "range": 90,
+   "damage": 6,
+   "reload_s": 0.3,
+   "projectile": "bullet",
+   "cost": 120,
+   "cap": 4,
+   "build_s": 4,
+   "vs": {
+    "soldier": 1,
+    "light": 0.5,
+    "heavy": 0.25,
+    "air": 1,
+    "base": 0.5
+   }
+  },
+  "long_range_tank": {
+   "name": [
+    "long-range tank",
+    "long-range tanks"
+   ],
+   "card": "Long-range",
+   "role": "far, not close",
+   "traits": [
+    "troop",
+    "vehicle",
+    "tracked"
+   ],
+   "size_pt": {
+    "value": 36,
+    "status": "guess"
+   },
+   "armor": "light",
+   "hp": 200,
+   "speed": 20,
+   "range": 200,
+   "min_range": 45,
+   "damage": 55,
+   "reload_s": 4,
+   "projectile": "shell",
+   "splash": true,
+   "cost": 260,
+   "cap": 3,
+   "build_s": 7,
+   "vs": {
+    "soldier": 1,
+    "light": 1,
+    "heavy": 1,
+    "air": 0,
+    "base": 1
+   }
+  },
+  "rifleman": {
+   "name": [
+    "rifleman",
+    "riflemen"
+   ],
+   "card": "Rifle",
+   "role": "vs soldiers",
+   "traits": [
+    "troop",
+    "foot"
+   ],
+   "size_pt": {
+    "value": 11,
+    "status": "decided"
+   },
+   "armor": "soldier",
+   "hp": 80,
+   "speed": 24,
+   "range": 85,
+   "damage": 5,
+   "reload_s": 0.45,
+   "projectile": "bullet",
+   "cost": 50,
+   "cap": 8,
+   "build_s": 2,
+   "vs": {
+    "soldier": 1,
+    "light": 0.5,
+    "heavy": 0.25,
+    "air": 0,
+    "base": 0.5
+   }
+  },
+  "missile_soldier": {
+   "name": [
+    "missile soldier",
+    "missile soldiers"
+   ],
+   "card": "Missile",
+   "role": "vs tanks + air",
+   "traits": [
+    "troop",
+    "foot"
+   ],
+   "size_pt": {
+    "value": 11,
+    "status": "decided"
+   },
+   "armor": "soldier",
+   "hp": 80,
+   "speed": 22,
+   "range": 100,
+   "damage": 36,
+   "reload_s": 2.6,
+   "projectile": "rocket",
+   "cost": 90,
+   "cap": 6,
+   "build_s": 3,
+   "vs": {
+    "soldier": 0.1,
+    "light": 0.5,
+    "heavy": 1,
+    "air": 1.2,
+    "base": 0.5
+   }
+  },
+  "sniper": {
+   "placeholder": "third soldier kind is undecided; sniper is a placeholder",
+   "name": [
+    "sniper",
+    "snipers"
+   ],
+   "card": "Sniper",
+   "role": "vs soldiers, far",
+   "traits": [
+    "troop",
+    "foot"
+   ],
+   "size_pt": {
+    "value": 11,
+    "status": "decided"
+   },
+   "armor": "soldier",
+   "hp": 60,
+   "speed": 22,
+   "range": 150,
+   "damage": 30,
+   "reload_s": 2.8,
+   "projectile": "bullet",
+   "cost": 80,
+   "cap": 4,
+   "build_s": 3,
+   "vs": {
+    "soldier": 2,
+    "light": 0,
+    "heavy": 0,
+    "air": 0,
+    "base": 0
+   }
+  },
+  "helicopter": {
+   "name": [
+    "helicopter",
+    "helicopters"
+   ],
+   "card": "Helicopter",
+   "role": "vs all ground",
+   "traits": [
+    "troop",
+    "flies"
+   ],
+   "size_pt": {
+    "value": 28,
+    "status": "guess"
+   },
+   "altitude": 34,
+   "armor": "air",
+   "hp": 220,
+   "speed": 60,
+   "range": 100,
+   "damage": 7,
+   "reload_s": 0.25,
+   "projectile": "bullet",
+   "cost": 200,
+   "cap": 3,
+   "build_s": 6,
+   "vs": {
+    "soldier": 1,
+    "light": 1,
+    "heavy": 1,
+    "air": 0.5,
+    "base": 1
+   },
+   "note": "vs.air: owner decided flying troops hit each other (E3, v0.7); 0.5 is my starting number"
+  },
+  "drone": {
+   "name": [
+    "drone",
+    "drones"
+   ],
+   "card": "Drone",
+   "role": "vs soldiers",
+   "traits": [
+    "troop",
+    "flies"
+   ],
+   "size_pt": {
+    "value": 16,
+    "status": "guess"
+   },
+   "altitude": 26,
+   "armor": "air",
+   "hp": 90,
+   "speed": 70,
+   "range": 130,
+   "damage": 26,
+   "reload_s": 2.6,
+   "projectile": "rocket",
+   "cost": 110,
+   "cap": 3,
+   "build_s": 4,
+   "vs": {
+    "soldier": 1,
+    "light": 0.5,
+    "heavy": 0.25,
+    "air": 0.5,
+    "base": 0.25
+   },
+   "note": "vs.air: owner decided flying troops hit each other (E3, v0.7); 0.5 is my starting number"
+  }
+ },
+ "not_troops": {
+  "base": {
+   "traits": [
+    "building"
+   ],
+   "hp": 1200,
+   "range": 105,
+   "damage": 9,
+   "reload_s": 0.8,
+   "projectile": "bullet",
+   "armor": "base",
+   "vs": {
+    "soldier": 1,
+    "light": 0.8,
+    "heavy": 0.8,
+    "air": 0.8,
+    "base": 0
+   }
+  },
+  "airstrike": {
+   "traits": [
+    "weapon"
+   ],
+   "status": "on hold until after Milestone 1 (R20); not a troop"
+  }
+ }
+}

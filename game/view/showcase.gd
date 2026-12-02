@@ -8,7 +8,7 @@ const Art = preload("res://game/view/art.gd")
 ## Each: unit sheet size, camera distance and focus height (pt), title.
 const KINDS := {
 	"rifleman": [11.0, 46.0, 6.0, "Your rifleman · painted and rigged by us"],
-	"tank": [33.0, 150.0, 11.0, "Your tank · painted by us from GPT's model"],
+	"tank": [33.0, 205.0, 10.0, "Your tank · painted by us from GPT's model"],
 }
 static var kind := "rifleman"
 
@@ -41,7 +41,8 @@ var fire_cool := 0.0
 var fx: Array = []
 var facing := 200.0
 var seq: Array = SEQUENCE
-var turret: Node3D  # degrees; starts showing his front three-quarter
+var turret: Node3D
+var kick := 0.0  # degrees; starts showing his front three-quarter
 
 
 func _ready() -> void:
@@ -65,7 +66,7 @@ func _ready() -> void:
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 0.6
 	add_child(sun)
-	add_child(Art.ground(160, 260))
+	add_child(Art.ground(600, 900))
 	unit = Node3D.new()
 	add_child(unit)
 	for a in OS.get_cmdline_user_args():
@@ -170,6 +171,10 @@ func _process(delta: float) -> void:
 	cam.position = focus + Vector3(0, sin(tilt), cos(tilt)) * dist
 	cam.look_at(focus)
 	_tick_fx(delta)
+	if turret:
+		# recoil: the turret jolts back along its gun and settles
+		kick = maxf(0.0, kick - delta * 4.0)
+		turret.position.z = -0.12 * kick
 
 
 func _shot() -> void:
@@ -195,7 +200,9 @@ func _shot() -> void:
 	flash.material_override = m
 	flash.position = a
 	add_child(flash)
-	fx.append({"n": flash, "life": 0.06})
+	fx.append({"n": flash, "life": 0.14 if turret else 0.06})
+	if turret:
+		kick = 1.0
 	var tr := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.15, 0.15, 14)

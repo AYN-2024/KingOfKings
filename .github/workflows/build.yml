@@ -1,0 +1,123 @@
+# King of Kings cloud build.
+# On every push: Android app file (for the Note 20), web build, and a recorded
+# video of the look test (rendered on screen, never headless, so it can be watched).
+# Each successful run on a branch publishes a pre-release named after the branch,
+# so the app file can be downloaded straight onto the phone.
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.7.1"
+  GODOT_RELEASE: "4.7.1-stable"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot and export templates
+        run: |
+          set -e
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
+          curl -sSLo godot.zip "$base/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q godot.zip -d "$HOME/godot"
+          mv "$HOME/godot/Godot_v${GODOT_RELEASE}_linux.x86_64" "$HOME/godot/godot"
+          chmod +x "$HOME/godot/godot"
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+          curl -sSLo templates.tpz "$base/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          tdir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$tdir"
+          unzip -q templates.tpz -d tmp_tpl
+          mv tmp_tpl/templates/* "$tdir/"
+          rm -rf tmp_tpl templates.tpz godot.zip
+          ls "$tdir"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK paths and debug signing key
+        run: |
+          set -e
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK at $sdk"; ls "$sdk/build-tools" || true
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.config/godot"
+          for f in editor_settings-4.tres editor_settings-4.7.tres; do
+            cat > "$HOME/.config/godot/$f" <<TRES
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$sdk"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          TRES
+            sed -i 's/^          //' "$HOME/.config/godot/$f"
+          done
+          cat "$HOME/.config/godot/editor_settings-4.7.tres"
+
+      - name: Import project
+        run: |
+          godot --headless --path . --import || true
+          godot --headless --path . --editor --quit || true
+
+      - name: Export Android app file
+        run: |
+          mkdir -p build/android
+          godot --headless --path . --export-debug "Android" build/android/KingOfKings.apk
+          ls -la build/android
+
+      - name: Export web build
+        run: |
+          mkdir -p build/web
+          godot --headless --path . --export-release "Web" build/web/index.html
+          ls -la build/web
+
+      - name: Record the look test (rendered, watchable)
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-utils libgl1-mesa-dri ffmpeg > /dev/null
+          mkdir -p build/video
+          xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
+            --rendering-method gl_compatibility --rendering-driver opengl3 \
+            --resolution 780x1688 --fixed-fps 30 \
+            --write-movie build/video/look_test.avi --quit-after 1080 \
+            res://game/view/look_test.tscn -- --demo
+          ffmpeg -loglevel error -y -i build/video/look_test.avi -vf "scale=390:-2" \
+            -c:v libx264 -pix_fmt yuv420p -crf 23 build/video/look_test.mp4
+          rm build/video/look_test.avi
+          ls -la build/video
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: king-of-kings-${{ github.ref_name }}
+          path: |
+            build/android/KingOfKings.apk
+            build/video/look_test.mp4
+            build/web
+
+      - name: Publish branch pre-release (phone download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${GITHUB_REF_NAME//\//-}"
+          (cd build && zip -qr web.zip web)
+          gh release delete "$tag" --yes --cleanup-tag || true
+          gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+            --title "King of Kings build: $GITHUB_REF_NAME" \
+            --notes "Debug build from commit $GITHUB_SHA. Install KingOfKings.apk on the phone." \
+            build/android/KingOfKings.apk build/video/look_test.mp4 build/web.zip

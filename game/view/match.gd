@@ -197,6 +197,14 @@ func _build_hud() -> void:
 	look_btn.modulate = Color(1, 1, 1, 0.6)
 	look_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://game/view/soldier_test.tscn"))
 	root.add_child(look_btn)
+	var show_btn := Button.new()
+	show_btn.text = "model"
+	show_btn.add_theme_font_size_override("font_size", 11)
+	show_btn.position = Vector2(118, 10)
+	show_btn.size = Vector2(54, 28)
+	show_btn.modulate = Color(1, 1, 1, 0.6)
+	show_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://game/view/showcase.tscn"))
+	root.add_child(show_btn)
 	rect = ColorRect.new()
 	rect.color = Color(1, 1, 1, 0.15)
 	rect.visible = false

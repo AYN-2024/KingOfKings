@@ -10,7 +10,7 @@ extends Node3D
 const SIDE_COLOR := [Color("3d6fd6"), Color("d4503c")]  # 0 = player (bottom), 1 = enemy (top)
 const SIDE_DARK := [Color("29498c"), Color("8c3326")]
 const GROUND := Color("a7c47e")
-const TILT_DEG := -55.0
+const TILT_DEG := -40.0
 const LINEUP := [
 	["tank", -70.0], ["tank", 70.0],
 	["rifleman", -30.0], ["rifleman", -10.0], ["rifleman", 10.0], ["rifleman", 30.0],
@@ -93,12 +93,14 @@ func _build_light() -> void:
 	env.background_color = GROUND
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.9, 1.0)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.3
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 1.6
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -30, 0)
-	sun.light_energy = 1.15
+	sun.light_energy = 0.75
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 2500.0

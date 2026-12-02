@@ -1,6 +1,7 @@
 # King of Kings cloud build.
 # On every push: Android app file (for the Note 20), web build, and a recorded
 # video of the look test (rendered on screen, never headless, so it can be watched).
+# The video uses the same renderer as the phone (mobile, Vulkan, software on CI).
 # Each successful run on a branch publishes a pre-release named after the branch,
 # so the app file can be downloaded straight onto the phone.
 name: build
@@ -90,10 +91,10 @@ jobs:
         run: |
           set -e
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb mesa-utils libgl1-mesa-dri ffmpeg > /dev/null
+          sudo apt-get install -y -qq xvfb mesa-utils libgl1-mesa-dri mesa-vulkan-drivers ffmpeg > /dev/null
           mkdir -p build/video
           xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
-            --rendering-method gl_compatibility --rendering-driver opengl3 \
+            --rendering-method mobile --rendering-driver vulkan \
             --resolution 780x1688 --fixed-fps 30 \
             --write-movie build/video/look_test.avi --quit-after 1080 \
             res://game/view/look_test.tscn -- --demo

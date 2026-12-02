@@ -40,7 +40,7 @@ class Card:
 	var window_open := true
 
 
-class Side:
+class SideState:
 	var gold := 0.0
 	var set_kinds: Array = []  # the 9 (today 8) chosen for the match
 	var hand: Array = []  # Card x4
@@ -68,7 +68,7 @@ func _init(sheet_in: Sheet = null) -> void:
 	sheet = sheet_in if sheet_in else Sheet.new()
 	cap = int(sheet.rules["army_cap"]["test_setting"])
 	for s in 2:
-		var sd := Side.new()
+		var sd := SideState.new()
 		sd.gold = sheet.num("start_gold")
 		sides.append(sd)
 	for p in [Vector2(-115, 0), Vector2(115, 0)]:
@@ -84,7 +84,7 @@ func add_bases() -> void:
 
 
 func deal(side: int, set_kinds: Array) -> void:
-	var sd: Side = sides[side]
+	var sd: SideState = sides[side]
 	sd.set_kinds = set_kinds.duplicate()
 	sd.queue = set_kinds.duplicate()
 	sd.hand = []
@@ -94,7 +94,7 @@ func deal(side: int, set_kinds: Array) -> void:
 
 
 func _draw(side: int) -> void:
-	var sd: Side = sides[side]
+	var sd: SideState = sides[side]
 	if sd.queue.is_empty():
 		return
 	var c := Card.new()
@@ -170,7 +170,7 @@ func order_attack(ids: Array, target_id: int) -> void:
 ## R12 (changed 2 Dec 2026, owner): every card gives one unit, not more, then the card
 ## vanishes from the hand. So a tap orders the card's single unit and the card closes.
 func card_tap(side: int, slot: int) -> bool:
-	var sd: Side = sides[side]
+	var sd: SideState = sides[side]
 	if slot >= sd.hand.size():
 		return false
 	var c: Card = sd.hand[slot]
@@ -191,7 +191,7 @@ func card_tap(side: int, slot: int) -> bool:
 ## R12 minus (from the multi-unit card): with one unit per card there is never a unit
 ## outside production, so this refuses. Kept until the owner says what cancel means now.
 func card_minus(side: int, slot: int) -> bool:
-	var sd: Side = sides[side]
+	var sd: SideState = sides[side]
 	if slot >= sd.hand.size():
 		return false
 	var c: Card = sd.hand[slot]
@@ -255,7 +255,7 @@ func _economy() -> void:
 # R12: the card stays until its whole order is out, then leaves; the next one comes in.
 func _production() -> void:
 	for s in 2:
-		var sd: Side = sides[s]
+		var sd: SideState = sides[s]
 		var busy := false
 		for c in sd.hand.duplicate():
 			if c.ordered == 0:

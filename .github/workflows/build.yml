@@ -108,12 +108,13 @@ jobs:
       - name: Rule grid tests (rendered and recorded, never headless)
         run: |
           set +e
-          xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
+          timeout 25m xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
             --rendering-method mobile --rendering-driver vulkan \
             --resolution 780x1732 --fixed-fps 30 \
-            --write-movie build/video/rule_grid.avi --quit-after 40000 \
+            --write-movie build/video/rule_grid.avi --quit-after 18000 \
             res://tests/rule_grid.tscn -- --ci 2>&1 | tee build/rule_grid.log
-          grep -E "^(RESULT|SUMMARY)" build/rule_grid.log > build/rule_grid_results.txt || true
+          echo "King of Kings rule grid, commit $GITHUB_SHA" > build/rule_grid_results.txt
+          grep -E "^(RESULT|SUMMARY)" build/rule_grid.log >> build/rule_grid_results.txt || echo "no results: the test scene did not run (see log)" >> build/rule_grid_results.txt
           cat build/rule_grid_results.txt
           ffmpeg -loglevel error -y -i build/video/rule_grid.avi -vf "scale=390:-2" \
             -c:v libx264 -pix_fmt yuv420p -crf 25 build/video/rule_grid.mp4

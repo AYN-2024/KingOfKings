@@ -51,14 +51,24 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Android SDK paths and debug signing key
+      - name: Android SDK paths, fixed test signing key, version
+        env:
+          TEST_KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 }}
         run: |
           set -e
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           echo "SDK at $sdk"; ls "$sdk/build-tools" || true
-          keytool -genkeypair -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android \
-            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          # one fixed test key for every build, so new APKs install over old ones (signing/README.md)
+          if [ -n "$TEST_KEYSTORE_B64" ]; then
+            echo "$TEST_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/debug.keystore"
+          else
+            cp signing/kok-test.keystore "$RUNNER_TEMP/debug.keystore"
+          fi
+          keytool -list -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android | grep SHA256
+          # every build newer than the last
+          code=$(( GITHUB_RUN_NUMBER + 1 ))
+          sed -i "s/^version\/code=.*/version\/code=$code/; s/^version\/name=.*/version\/name=\"0.2.$GITHUB_RUN_NUMBER\"/" export_presets.cfg
+          grep -n "^version/" export_presets.cfg
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"

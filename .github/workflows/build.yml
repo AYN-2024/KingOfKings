@@ -61,8 +61,15 @@ jobs:
           # one fixed test key for every build, so new APKs install over old ones (signing/README.md)
           if [ -n "$TEST_KEYSTORE_B64" ]; then
             echo "$TEST_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/debug.keystore"
-          else
+          elif [ -f signing/kok-test.keystore ]; then
             cp signing/kok-test.keystore "$RUNNER_TEMP/debug.keystore"
+          else
+            # no fixed key available to this run: a throwaway one (the APK will not install
+            # over a build signed with another key; see signing/README.md)
+            echo "::warning::No fixed test key (secret ANDROID_TEST_KEYSTORE_B64 not set); throwaway key used"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
           keytool -list -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android | grep SHA256
           # every build newer than the last

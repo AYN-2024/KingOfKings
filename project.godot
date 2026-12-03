@@ -7,6 +7,7 @@ config_version=5
 
 config/name="King of Kings"
 config/description="Command a small modern army on one visible battlefield."
+run/main_scene="res://game/view/match.tscn"
 
 [display]
 
@@ -23,3 +24,5 @@ pointing/emulate_touch_from_mouse=true
 [rendering]
 
 renderer/rendering_method="mobile"
+renderer/rendering_method.web="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true

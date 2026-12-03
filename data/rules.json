@@ -105,6 +105,15 @@
   "E4": {
    "what": "a troop that can't hurt the tapped enemy escorts",
    "status": "decided"
+  },
+  "E5": {
+   "what": "aircraft strike and return: never guard or take mines (exception to R2, R3)",
+   "status": "decided"
   }
+ },
+ "aircraft_reload_off_screen_s": {
+  "value": 8,
+  "status": "guess",
+  "rule": "E5"
  }
 }

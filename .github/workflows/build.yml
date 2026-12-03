@@ -1,0 +1,221 @@
+# King of Kings cloud build.
+# On every push: Android app file (for the Note 20), web build, and a recorded
+# video of the look test (rendered on screen, never headless, so it can be watched).
+# The video uses the same renderer as the phone (mobile, Vulkan, software on CI).
+# Each successful run on a branch publishes a pre-release named after the branch,
+# so the app file can be downloaded straight onto the phone.
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One build per branch at a time; a newer push replaces an older run.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.1"
+  GODOT_RELEASE: "4.7.1-stable"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot and export templates
+        run: |
+          set -e
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
+          curl -sSLo godot.zip "$base/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q godot.zip -d "$HOME/godot"
+          mv "$HOME/godot/Godot_v${GODOT_RELEASE}_linux.x86_64" "$HOME/godot/godot"
+          chmod +x "$HOME/godot/godot"
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+          curl -sSLo templates.tpz "$base/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          tdir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$tdir"
+          unzip -q templates.tpz -d tmp_tpl
+          mv tmp_tpl/templates/* "$tdir/"
+          rm -rf tmp_tpl templates.tpz godot.zip
+          ls "$tdir"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK paths, fixed test signing key, version
+        env:
+          TEST_KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 }}
+        run: |
+          set -e
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK at $sdk"; ls "$sdk/build-tools" || true
+          # one fixed test key for every build, so new APKs install over old ones (signing/README.md)
+          if [ -n "$TEST_KEYSTORE_B64" ]; then
+            echo "$TEST_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/debug.keystore"
+          elif [ -f signing/kok-test.keystore ]; then
+            cp signing/kok-test.keystore "$RUNNER_TEMP/debug.keystore"
+          else
+            # no fixed key available to this run: a throwaway one (the APK will not install
+            # over a build signed with another key; see signing/README.md)
+            echo "::warning::No fixed test key (secret ANDROID_TEST_KEYSTORE_B64 not set); throwaway key used"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          keytool -list -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android | grep SHA256
+          # every build newer than the last
+          code=$(( GITHUB_RUN_NUMBER + 1 ))
+          sed -i "s/^version\/code=.*/version\/code=$code/; s/^version\/name=.*/version\/name=\"0.2.$GITHUB_RUN_NUMBER\"/" export_presets.cfg
+          grep -n "^version/" export_presets.cfg
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.config/godot"
+          for f in editor_settings-4.tres editor_settings-4.7.tres; do
+            cat > "$HOME/.config/godot/$f" <<TRES
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$sdk"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          TRES
+            sed -i 's/^          //' "$HOME/.config/godot/$f"
+          done
+          cat "$HOME/.config/godot/editor_settings-4.7.tres"
+
+      - name: Build the stand-in soldier with Blender (script-made, rigged, animated)
+        # the package mirror once took 31 minutes here; the stand-in is only a fallback now
+        timeout-minutes: 8
+        continue-on-error: true
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq blender python3-numpy > /dev/null
+          blender --version | head -1
+          mkdir -p assets/units
+          blender -b --python tools/blender/soldier.py -- "$PWD/assets/units/soldier_standin.glb" 2>&1 | grep -E "WROTE|Error|Traceback|gltf" || true
+          ls -la assets/units
+          test -s assets/units/soldier_standin.glb
+
+      - name: Import project
+        run: |
+          godot --headless --path . --import || true
+          godot --headless --path . --editor --quit || true
+
+      - name: Export Android app file
+        run: |
+          mkdir -p build/android
+          godot --headless --path . --export-debug "Android" build/android/KingOfKings.apk
+          ls -la build/android
+
+      - name: Export web build
+        run: |
+          mkdir -p build/web
+          godot --headless --path . --export-release "Web" build/web/index.html
+          ls -la build/web
+
+      - name: Install the virtual screen and video tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-utils libgl1-mesa-dri mesa-vulkan-drivers ffmpeg > /dev/null
+          mkdir -p build/video
+
+      - name: Record a match (both sides played by the bot, rendered, watchable)
+        run: |
+          set -e
+          xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
+            --rendering-method mobile --rendering-driver vulkan \
+            --resolution 780x1732 --fixed-fps 30 \
+            --write-movie build/video/match.avi --quit-after 2700 \
+            res://game/view/match.tscn -- --autoplay
+          ffmpeg -loglevel error -y -i build/video/match.avi -vf "scale=390:-2" \
+            -c:v libx264 -pix_fmt yuv420p -crf 23 build/video/match.mp4
+          rm build/video/match.avi
+
+      - name: Record the soldier look test (rendered, watchable)
+        run: |
+          set +e
+          timeout 15m xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
+            --rendering-method mobile --rendering-driver vulkan \
+            --resolution 780x1732 --fixed-fps 30 \
+            --write-movie build/video/soldier.avi --quit-after 1620 \
+            res://game/view/soldier_test.tscn 2>&1 | grep -E "SCRIPT ERROR|ERROR|at: " | head -30
+          ffmpeg -loglevel error -y -i build/video/soldier.avi -vf "scale=390:-2" \
+            -c:v libx264 -pix_fmt yuv420p -crf 22 build/video/soldier.mp4
+          rm -f build/video/soldier.avi
+
+      - name: Record the model showcase (rendered, watchable)
+        run: |
+          set +e
+          timeout 15m xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
+            --rendering-method mobile --rendering-driver vulkan \
+            --resolution 780x1732 --fixed-fps 30 \
+            --write-movie build/video/showcase.avi --quit-after 1080 \
+            res://game/view/showcase.tscn 2>&1 | grep -E "SCRIPT ERROR|ERROR|at: " | head -30
+          ffmpeg -loglevel error -y -i build/video/showcase.avi -vf "scale=780:-2" \
+            -c:v libx264 -pix_fmt yuv420p -crf 22 build/video/showcase.mp4
+          rm -f build/video/showcase.avi
+          timeout 10m xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
+            --rendering-method mobile --rendering-driver vulkan \
+            --resolution 780x1732 --fixed-fps 30 \
+            --write-movie build/video/showcase_tank.avi --quit-after 720 \
+            res://game/view/showcase.tscn -- --kind=tank 2>&1 | grep -E "SCRIPT ERROR|ERROR|at: " | head -30
+          ffmpeg -loglevel error -y -i build/video/showcase_tank.avi -vf "scale=780:-2" \
+            -c:v libx264 -pix_fmt yuv420p -crf 22 build/video/showcase_tank.mp4
+          rm -f build/video/showcase_tank.avi
+
+      - name: Rule grid tests (rendered and recorded, never headless)
+        run: |
+          set +e
+          timeout 25m xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . \
+            --rendering-method mobile --rendering-driver vulkan \
+            --resolution 780x1732 --fixed-fps 30 \
+            --write-movie build/video/rule_grid.avi --quit-after 18000 \
+            res://tests/rule_grid.tscn -- --ci 2>&1 | tee build/rule_grid.log
+          echo "King of Kings rule grid, commit $GITHUB_SHA" > build/rule_grid_results.txt
+          grep -E "^(RESULT|SUMMARY)" build/rule_grid.log >> build/rule_grid_results.txt || echo "no results: the test scene did not run (see log)" >> build/rule_grid_results.txt
+          cat build/rule_grid_results.txt
+          ffmpeg -loglevel error -y -i build/video/rule_grid.avi -vf "scale=390:-2" \
+            -c:v libx264 -pix_fmt yuv420p -crf 25 build/video/rule_grid.mp4
+          rm -f build/video/rule_grid.avi
+          if ! grep -q "^SUMMARY" build/rule_grid_results.txt; then echo "GRID_STATUS=crashed" >> "$GITHUB_ENV";
+          elif grep -q "| FAIL" build/rule_grid_results.txt; then echo "GRID_STATUS=fail" >> "$GITHUB_ENV";
+          else echo "GRID_STATUS=pass" >> "$GITHUB_ENV"; fi
+          grep -E "SCRIPT ERROR|Parse Error|ERROR:" build/rule_grid.log | head -20 || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: king-of-kings-${{ github.ref_name }}
+          path: |
+            build/android/KingOfKings.apk
+            build/video/*.mp4
+            build/rule_grid_results.txt
+            build/web
+
+      - name: Publish branch pre-release (phone download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${GITHUB_REF_NAME//\//-}"
+          (cd build && zip -qr web.zip web)
+          gh release delete "$tag" --yes --cleanup-tag || true
+          sleep 5
+          for i in 1 2 3; do gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+            --title "King of Kings build: $GITHUB_REF_NAME" \
+            --notes "Debug build from commit $GITHUB_SHA. Install KingOfKings.apk on the phone." \
+            build/android/KingOfKings.apk build/video/match.mp4 build/video/rule_grid.mp4 build/video/soldier.mp4 build/video/showcase.mp4 build/video/showcase_tank.mp4 build/rule_grid_results.txt build/web.zip && break; sleep $((i*10)); done
+          gh release view "$tag" > /dev/null
+
+      - name: Silent alarm - fail the run if any rule test failed
+        run: |
+          echo "Rule grid: $GRID_STATUS"
+          test "$GRID_STATUS" = "pass"

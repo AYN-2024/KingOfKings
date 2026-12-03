@@ -3,6 +3,13 @@
 # Taps are in screen pixels for a Pixel 6 (1080 x 2400, the page is 411 x 914 pt; 1 pt = 2.625 px).
 set -x
 mkdir -p shots
+# let the fresh emulator settle, and keep system pop-ups out of the way of the taps
+sleep 25
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+adb shell input keyevent KEYCODE_HOME
+sleep 5
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
 adb install -r out/KingOfKings-TopView.apk
 adb shell wm size; adb shell wm density
 adb shell screenrecord --time-limit 75 --bit-rate 4000000 /sdcard/play.mp4 &
@@ -10,6 +17,8 @@ REC=$!
 sleep 1
 adb shell am start -W -n com.kingofkings.topview/.Main
 sleep 8
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+sleep 1
 adb exec-out screencap -p > shots/1-launch-help.png
 adb shell input tap 955 462      # Close the help sheet
 sleep 2

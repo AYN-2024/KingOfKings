@@ -1,0 +1,79 @@
+# King of Kings top-view prototype as an Android app (WebView around the same page as the
+# browser link, offline). Built with the SDK tools directly (no Gradle), then installed and
+# played on an Android emulator: screenshots and a screen recording are published with the app.
+name: prototype-app
+
+on:
+  push:
+    branches: [prototype-app]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build the app file
+        run: |
+          set -e
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          bt="$sdk/build-tools/34.0.0"; jar="$sdk/platforms/android-34/android.jar"
+          v=$GITHUB_RUN_NUMBER
+          sed -i "s/android:versionCode=\"1\"/android:versionCode=\"$v\"/" app/AndroidManifest.xml
+          mkdir -p out/classes out/dex
+          "$bt/aapt2" compile --dir app/res -o out/res.zip
+          "$bt/aapt2" link -I "$jar" --manifest app/AndroidManifest.xml -A app/assets out/res.zip \
+            --min-sdk-version 24 --target-sdk-version 34 -o out/base.apk
+          javac -source 11 -target 11 -classpath "$jar" -d out/classes $(find app/src -name '*.java')
+          "$bt/d8" --lib "$jar" --min-api 24 --output out/dex $(find out/classes -name '*.class')
+          cp out/base.apk out/unsigned.apk
+          (cd out/dex && zip -q ../unsigned.apk classes.dex)
+          "$bt/zipalign" -f -p 4 out/unsigned.apk out/aligned.apk
+          keytool -genkeypair -keystore out/k.jks -storepass android -alias topview -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=King of Kings top view test"
+          "$bt/apksigner" sign --ks out/k.jks --ks-pass pass:android --key-pass pass:android \
+            --out out/KingOfKings-TopView.apk out/aligned.apk
+          "$bt/apksigner" verify out/KingOfKings-TopView.apk
+          "$bt/aapt2" dump badging out/KingOfKings-TopView.apk | head -5
+          ls -la out/KingOfKings-TopView.apk
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and play it on an emulator (screenshots + recording)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash tools/emulator-play.sh
+
+      - name: Publish (phone download)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-prototype-app"
+          ls -la out/ shots/ || true
+          gh release delete "$tag" --yes --cleanup-tag || true
+          files="out/KingOfKings-TopView.apk"
+          for f in shots/*.png shots/*.mp4 shots/*.txt; do [ -f "$f" ] && files="$files $f"; done
+          gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+            --title "Top view prototype app ($GITHUB_SHA)" --notes "WebView app of the top-view prototype, offline." $files
